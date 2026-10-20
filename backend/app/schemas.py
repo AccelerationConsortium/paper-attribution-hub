@@ -110,6 +110,7 @@ class ClassificationOut(BaseModel):
     ac_attribution_label: str | None = None
     model_agreement_status: str | None = None
     disagreement_type: str | None = None
+    model_override: dict | None = None
     classification_dimensions: dict[str, str] = Field(default_factory=dict)
     future_rule_update: str | None = None
     screening_stage: str | None = None

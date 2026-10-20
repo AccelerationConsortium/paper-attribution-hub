@@ -31,7 +31,10 @@ from app.models import (
     PaperAuthor,
     PaperClassification,
     PaperEvidence,
+    PaperPublicationStatus,
 )
+from app.services.adjudication_boundary import describe as describe_override
+from app.services.publication_status_service import ALERT_STATUSES
 from app.review_contract import infer_corpus_sources, normalize_corpus_sources
 from app.services.staged_screening import (
     REVIEW_ROUTES,
@@ -46,6 +49,8 @@ _W_LOW_CONF_AUTO = 0.30
 _W_DISCOVERED_AUTO = 0.25
 _W_DISQUALIFYING_BUT_HIGH = 0.40
 _W_LEARNED_DISAGREES = 0.20
+_W_CROSS_TIER_OVERRIDE = 0.40
+_W_PUBLICATION_ALERT = 0.50
 _W_NO_REVIEW_YET = 0.05
 _W_NEEDS_FULLTEXT = 0.45
 _W_AGE_DAYS = 0.01  # +0.01 per day since classification, capped at 0.10
@@ -102,6 +107,7 @@ def compute_priority(
     has_review: bool,
     disqualifying_count: int,
     now: datetime | None = None,
+    publication_status: str | None = None,
 ) -> tuple[float, list[str]]:
     """Return (priority_in_0_1, reasons[]). Higher = surface sooner."""
     if cls is None:
@@ -112,6 +118,13 @@ def compute_priority(
     now = now or datetime.now(UTC)
     reasons: list[str] = []
     score = 0.0
+
+    if publication_status in ALERT_STATUSES:
+        score += _W_PUBLICATION_ALERT
+        reasons.append(
+            f"Publication status is '{publication_status}' (Crossref/OpenAlex) "
+            "— decide whether the attribution still stands."
+        )
 
     if paper.review and paper.review.review_status == "NEEDS_FULLTEXT":
         score += _W_NEEDS_FULLTEXT
@@ -148,12 +161,18 @@ def compute_priority(
             f"— evidence conflicts with the positive label; sanity check required."
         )
 
-    if "learned-" in (cls.model_version or "") and "+judge" not in (
-        cls.model_version or ""
-    ):
+    override = cls.model_override
+    if override and override.get("requires_human"):
+        score += _W_CROSS_TIER_OVERRIDE
+        reasons.append(
+            f"Automatic {describe_override(override)} crossed a decision tier — "
+            "confirm before the new label is trusted."
+        )
+    elif override:
         score += _W_LEARNED_DISAGREES
         reasons.append(
-            f"Learned classifier (v: {cls.model_version}) overrode the rule-based score — verify the override is correct."
+            f"Automatic {describe_override(override)} stayed within one tier — "
+            "auto-accepted; spot-check the override."
         )
 
     if not has_review:
@@ -199,6 +218,7 @@ def refresh_queue(session: Session, *, threshold: float = _FLAG_THRESHOLD) -> in
     now = datetime.now(UTC)
     apply_staged_screening(session, commit=False)
     disqualifying_counts = _disqualifying_counts(session)
+    alert_statuses = _publication_alert_statuses(session)
     review_paper_ids = {
         pid for (pid,) in session.execute(select(HumanReview.paper_id)).all()
     }
@@ -225,6 +245,7 @@ def refresh_queue(session: Session, *, threshold: float = _FLAG_THRESHOLD) -> in
             has_review=paper.id in review_paper_ids,
             disqualifying_count=disqualifying_counts.get(paper.id, 0),
             now=now,
+            publication_status=alert_statuses.get(paper.id),
         )
         priority = max(
             priority,
@@ -236,6 +257,16 @@ def refresh_queue(session: Session, *, threshold: float = _FLAG_THRESHOLD) -> in
             flagged += 1
     session.commit()
     return flagged
+
+
+def _publication_alert_statuses(session: Session) -> dict[str, str]:
+    """Unacknowledged retraction / withdrawal / concern statuses by paper."""
+    rows = session.execute(
+        select(PaperPublicationStatus.paper_id, PaperPublicationStatus.status)
+        .where(PaperPublicationStatus.status.in_(sorted(ALERT_STATUSES)))
+        .where(PaperPublicationStatus.acknowledged_at.is_(None))
+    ).all()
+    return {paper_id: status for paper_id, status in rows}
 
 
 def _disqualifying_counts(session: Session) -> dict[str, int]:
@@ -299,6 +330,7 @@ def list_queue(
         pid for (pid,) in session.execute(select(HumanReview.paper_id)).all()
     }
     disq = _disqualifying_counts(session)
+    alert_statuses = _publication_alert_statuses(session)
 
     out: list[QueueItem] = []
     now = datetime.now(UTC)
@@ -312,6 +344,7 @@ def list_queue(
             has_review=paper.id in review_paper_ids,
             disqualifying_count=disq.get(paper.id, 0),
             now=now,
+            publication_status=alert_statuses.get(paper.id),
         )
         author_names = [
             link.author.canonical_name

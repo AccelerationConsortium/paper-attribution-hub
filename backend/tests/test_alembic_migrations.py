@@ -140,9 +140,14 @@ def test_fresh_sqlite_migrations_round_trip(tmp_path, monkeypatch):
         for column in inspect(engine).get_columns("institutions")
     }
     assert "country_keys" in institution_columns
+    assert "paper_publication_status" in inspect(engine).get_table_names()
+    assert "model_override" in {
+        column["name"]
+        for column in inspect(engine).get_columns("paper_classifications")
+    }
     with engine.connect() as connection:
         assert (
-            connection.scalar(text("SELECT version_num FROM alembic_version")) == "0026"
+            connection.scalar(text("SELECT version_num FROM alembic_version")) == "0027"
         )
     command.check(config)
 
@@ -366,4 +371,4 @@ def test_scoped_cloud_reading_schema_is_adopted_by_full_migrations(tmp_path, mon
     ensure_exploration_schema(engine, Base.metadata)
     command.upgrade(config, 'head')
     with engine.connect() as connection:
-        assert connection.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0026'
+        assert connection.execute(text('SELECT version_num FROM alembic_version')).scalar_one() == '0027'

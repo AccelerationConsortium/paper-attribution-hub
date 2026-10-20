@@ -85,6 +85,9 @@ class ClassificationResult:
     learned_model_version: str | None = None
     attribution_evidence: AttributionEvidenceSignals | None = None
     aet_applied: bool = False
+    # Cumulative audit record when the judge / learned model replaced the
+    # rules label (see app.services.adjudication_boundary).
+    model_override: dict | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -986,6 +989,7 @@ def classify_all(
                 for m in result.matched_topics
             ]
             cls.reasons = result.reasons
+            cls.model_override = result.model_override
             cls.last_classified_at = datetime.now(UTC)
         session.commit()   # ← commit each batch; progress is durable
 
@@ -1005,7 +1009,22 @@ def classify_all(
     if not settings.sdl_stage1_only and use_learned:
         _apply_learned_override(papers, results, session=session)
 
-    # All papers already persisted per-batch above.
+    # Rerank / judge / learned run after the per-batch persistence above, so
+    # write their final label + audit fields back; otherwise a full re-run
+    # silently discards every post-hoc override.
+    for paper in papers:
+        cls = paper.classification
+        if cls is None or cls.human_confirmed:
+            continue
+        result = results[paper.id]
+        cls.label = result.label
+        cls.confidence = result.confidence
+        cls.reasons = result.reasons
+        cls.model_version = _model_version_for(result)
+        cls.model_override = result.model_override
+    session.commit()
+
+    # All papers persisted above.
     # v0.4: refresh proposition table once all classifications are settled.
     try:
         from app.services.proposition_extractor import persist_propositions
@@ -1319,6 +1338,7 @@ def _classify_subset(
             for m in result.matched_topics
         ]
         cls.reasons = result.reasons
+        cls.model_override = result.model_override
         cls.last_classified_at = datetime.now(UTC)
 
     session.commit()
@@ -1463,8 +1483,10 @@ def _apply_judge_to_uncertain(
         if verdict is None:
             continue
         r.judge_applied = True
+        before_label, before_conf = r.label, r.confidence
         r.label = verdict.label
         r.confidence = round(max(0.0, min(1.0, verdict.confidence)), 3)
+        _note_override(r, "llm_judge", before_label, before_conf)
         for snippet in verdict.disqualifying_evidence or []:
             r.reasons.append(f"Judge: disqualifying — {snippet[:160]}")
             if session is not None:
@@ -1515,8 +1537,31 @@ def _apply_learned_override(
                 f"Learned classifier override: {r.label} → {pred_label} "
                 f"(model conf {pred_conf:.2f})."
             )
+            before_label, before_conf = r.label, r.confidence
             r.label = pred_label
             r.confidence = round(pred_conf, 3)
+            _note_override(r, "learned", before_label, before_conf)
+
+
+def _note_override(
+    r: ClassificationResult, source: str, before_label: str, before_conf: float
+) -> None:
+    from app.services.adjudication_boundary import describe, record_override
+
+    r.model_override = record_override(
+        r.model_override,
+        source=source,
+        from_label=before_label,
+        from_confidence=before_conf,
+        to_label=r.label,
+        to_confidence=r.confidence,
+    )
+    if r.model_override and r.model_override["requires_human"]:
+        r.reasons.append(
+            "Adjudication boundary: "
+            + describe(r.model_override)
+            + " crosses a decision tier; human confirmation required."
+        )
 
 
 def _features_for_learned(

@@ -200,6 +200,7 @@ class PipelineRunInput(BaseModel):
     do_fulltext: bool | None = None
     use_learned: bool | None = None
     use_judge: bool | None = None
+    do_status_check: bool | None = None
     triggered_by: str = "manual"
 
 
@@ -400,6 +401,7 @@ def trigger_pipeline(
         do_fulltext=payload.do_fulltext,
         use_learned=payload.use_learned,
         use_judge=payload.use_judge,
+        do_status_check=payload.do_status_check,
         triggered_by=payload.triggered_by,
     )
     # Materialize into a stub PipelineRun-like object for the response.

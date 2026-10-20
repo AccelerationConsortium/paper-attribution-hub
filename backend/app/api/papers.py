@@ -66,6 +66,7 @@ def _paper_to_schema(
             ac_attribution_label=c.ac_attribution_label,
             model_agreement_status=c.model_agreement_status,
             disagreement_type=c.disagreement_type,
+            model_override=c.model_override,
             classification_dimensions=dimensions_from_evidence_summary(c.evidence_summary) or {},
             future_rule_update=c.future_rule_update,
             screening_stage=c.screening_stage,

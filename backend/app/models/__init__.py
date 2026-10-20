@@ -33,6 +33,7 @@ from app.models.authorship_metadata import (
 from app.models.chat import ChatMessage, ChatSession
 from app.models.reading import Reader, ReaderSession, Bookmark, ChatParticipant
 from app.models.scientific_knowledge import ScientificKnowledgeRecord
+from app.models.publication_status import PaperPublicationStatus
 
 from app.models.access import AdminGrant, AccessAudit
 
@@ -76,6 +77,7 @@ all_models = (
     ChatSession,
     ChatMessage,
     ScientificKnowledgeRecord,
+    PaperPublicationStatus,
 )
 
 __all__ = [

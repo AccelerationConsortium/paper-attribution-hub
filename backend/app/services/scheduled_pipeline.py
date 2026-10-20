@@ -75,6 +75,7 @@ def run_daily_pipeline(
     force_reclassify: bool = False,
     use_learned: bool | None = None,
     use_judge: bool | None = None,
+    do_status_check: bool | None = None,
     triggered_by: str = "cron",
 ) -> PipelineResult:
     """Run the full scheduled pipeline once. Idempotent: re-running on a
@@ -90,6 +91,10 @@ def run_daily_pipeline(
       force_reclassify: re-run the classifier for every non-human-confirmed
         paper even when its stored model version is current.
       use_learned / use_judge: forwarded to classify_new.
+      do_status_check: check DOIs for retractions / corrections / concerns
+        (Crossref + OpenAlex). Defaults to env `PAS_PIPELINE_STATUS_CHECK`.
+        Never changes labels; alerts surface through the review queue and
+        `/publication-status/alerts`.
       triggered_by: free-form string; goes into the audit log.
     """
     started_at = datetime.now(UTC)
@@ -100,6 +105,8 @@ def run_daily_pipeline(
         do_discovery = _env_bool("PAS_PIPELINE_DISCOVERY", default=False)
     if do_fulltext is None:
         do_fulltext = _env_bool("PAS_PIPELINE_FULLTEXT", default=False)
+    if do_status_check is None:
+        do_status_check = _env_bool("PAS_PIPELINE_STATUS_CHECK", default=False)
 
     result = PipelineResult(
         run_id=run_id,
@@ -320,6 +327,10 @@ def run_daily_pipeline(
             raise
         result.steps.append(step)
 
+        # 5b. Post-publication status (retraction / correction) -------
+        if do_status_check:
+            result.steps.append(_run_publication_status_check(session, run_id))
+
         # 6. Route the scored corpus into the human-review subset ------
         step = {"name": "staged_screening", "started_at": _isoformat_now()}
         logger.info("stage=review_queue_refresh status=start run_id=%s", run_id)
@@ -368,6 +379,46 @@ def run_daily_pipeline(
         time.monotonic() - stage_t0,
     )
     return result
+
+
+def _run_publication_status_check(session: Session, run_id: str) -> dict:
+    """Non-fatal: an outage of Crossref/OpenAlex must not fail the run."""
+    step = {"name": "publication_status", "started_at": _isoformat_now()}
+    logger.info("stage=publication_status status=start run_id=%s", run_id)
+    stage_t0 = time.monotonic()
+    try:
+        from app.services.external.crossref_client import CrossrefClient
+        from app.services.external.openalex_client import OpenAlexClient
+        from app.services.publication_status_service import (
+            check_publication_status,
+        )
+
+        with CrossrefClient() as crossref, OpenAlexClient() as openalex:
+            summary = check_publication_status(
+                session,
+                crossref=crossref,
+                openalex=openalex,
+                limit=_env_int("PAS_PIPELINE_STATUS_LIMIT", default=200),
+            )
+        step["status"] = "ok"
+        step.update(summary.to_dict())
+        logger.info(
+            "stage=publication_status status=end checked=%d new_alerts=%d "
+            "elapsed_s=%.1f",
+            summary.checked,
+            len(summary.new_alerts),
+            time.monotonic() - stage_t0,
+        )
+    except Exception as e:
+        session.rollback()
+        step["status"] = "skipped"
+        step["error"] = f"{type(e).__name__}: {e}"
+        logger.warning(
+            "stage=publication_status status=skipped error=%r elapsed_s=%.1f",
+            step["error"],
+            time.monotonic() - stage_t0,
+        )
+    return step
 
 
 def _fetch_and_ingest_fulltexts(session: Session) -> dict:

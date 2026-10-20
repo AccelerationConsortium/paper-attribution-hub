@@ -31,6 +31,7 @@ from app.api import (
 from app.config import settings
 from app.db import init_database
 from app.api import jev
+from app.api import publication_status
 from app.api import reader_auth, reading, access, research, catalog, exploration
 from app.services.access_control import authorize_route
 
@@ -103,6 +104,7 @@ app.include_router(propositions.router)
 app.include_router(admin.router)
 app.include_router(discovery.router)
 app.include_router(review_queue.router)
+app.include_router(publication_status.router)
 app.include_router(wiki.router)
 app.include_router(labs.router)
 app.include_router(model_evolution.router)

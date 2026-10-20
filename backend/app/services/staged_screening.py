@@ -28,6 +28,7 @@ from app.label_dataset import (
     load_reserved_evaluation_ids,
 )
 from app.models import Paper, PaperClassification
+from app.services.adjudication_boundary import describe, requires_human
 
 STAGE_SEED_REFERENCE = "SEED_REFERENCE"
 STAGE_BROAD_SCORED = "BROAD_SCORED"
@@ -228,6 +229,14 @@ def decide_screening_route(
             ROUTE_UNCERTAIN_REVIEW,
             f"Uncertain prediction ({normalized_label}, confidence "
             f"{confidence:.2f}); human review required.",
+        )
+
+    if requires_human(classification.model_override):
+        return ScreeningDecision(
+            STAGE_HUMAN_REVIEW,
+            ROUTE_UNCERTAIN_REVIEW,
+            f"Automatic {describe(classification.model_override)} crossed a "
+            "decision tier; human confirmation required before screening out.",
         )
 
     return ScreeningDecision(

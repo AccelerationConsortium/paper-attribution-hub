@@ -135,6 +135,22 @@ filter fingerprint, paper-set hash, coverage counts, corpus-source breakdown,
 algorithm identifier, and metric definitions. `GET /analytics/scope` replays
 the same evidence scope independently; see [`docs/filter_spec.md`](docs/filter_spec.md).
 
+### Adjudication boundary and publication-status monitor
+
+Automatic label overrides (LLM judge, learned classifier) are recorded on
+`paper_classifications.model_override`. An override inside one decision tier
+(CORE ↔ RELATED, ADJACENT ↔ EXCLUDE) is auto-accepted; one that crosses a tier
+(positive / uncertain / negative) is applied but keeps the paper in
+`UNCERTAIN_REVIEW`, so a model can never silently screen a paper out.
+
+`PAS_PIPELINE_STATUS_CHECK=1` (or `"do_status_check": true` on
+`POST /pipeline/run`) checks DOIs against Crossref `updated-by` and OpenAlex
+`is_retracted` (`PAS_PIPELINE_STATUS_LIMIT`, default 200 per run). The monitor
+never changes labels: retractions, withdrawals and expressions of concern raise
+review priority and appear at `GET /publication-status/alerts` until
+`POST /publication-status/{paper_id}/acknowledge`. Corrections are recorded but
+do not alert; a failed lookup never downgrades a recorded status.
+
 ### Cross-SDL knowledge base (v0.8)
 
 Typed entity extraction (methods / materials / instruments / software, evidence-linked)

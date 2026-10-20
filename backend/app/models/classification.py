@@ -85,5 +85,8 @@ class PaperClassification(Base):
     disagreement_type: Mapped[str | None] = mapped_column(String, nullable=True)
     evidence_summary: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
     future_rule_update: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Audit record when the LLM judge / learned model replaced the rules label.
+    # Cross-tier overrides keep the paper in human review.
+    model_override: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     paper: Mapped["Paper"] = relationship(back_populates="classification")  # noqa: F821
