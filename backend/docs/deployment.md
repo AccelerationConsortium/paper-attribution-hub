@@ -50,4 +50,6 @@ monitoring, public paper access and private research permissions.
 After an AWS release, verify ECS service stability, the public paper API,
 paper/Wiki links, and rejection of unauthenticated requests to admin or private
 data endpoints. Keep the previously verified ECS task definition and frontend
-builds for rollback within AWS.
+builds and immutable ECR image tag for rollback within AWS. Database recovery
+is a separate operation: use a verified RDS snapshot or backup and check schema
+compatibility before restoring data.
