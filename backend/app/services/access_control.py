@@ -72,11 +72,13 @@ def authorize_route(request: Request, session: Session = Depends(get_session)):
     # Account administration remains protected; the legacy report-file proxy
     # serves public analysis assets, not account or personal data.
     account_admin = route[1].startswith('/access/') and route[1] != '/access/files/{path:path}'
-    if route not in MEMBER and not account_admin:
+    # Chat-derived drafts can contain private conversation content.
+    private_archive = route[1].startswith('/wiki/syntheses')
+    if route not in MEMBER and not account_admin and not private_archive:
         return
     user = current_reader(request, session)
     request.state.reader = user
-    if account_admin:
+    if account_admin or private_archive:
         require_admin(user, session)
 
 

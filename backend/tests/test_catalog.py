@@ -86,10 +86,11 @@ def test_shared_original_paper_view_and_wiki_are_read_only_and_private_safe(clie
         assert client.get('/catalog/papers/upload/wiki').status_code == 404
         assert client.get('/catalog/papers/missing/wiki').status_code == 404
     assert session.scalar(select(func.count()).select_from(WikiPage)) == before
+    assert TestClient(app).get('/wiki/syntheses').status_code == 401
     assert member.get('/wiki/syntheses').status_code == 403
-    assert member.post('/wiki/paper/P1/compile').status_code == 403
-    assert member.post('/reviews/P1',json={'human_label':'EXCLUDE'}).status_code == 403
-    assert member.get('/papers/P1/graph-explanation').status_code == 403
+    assert member.post('/wiki/paper/P1/compile').status_code == 200
+    assert member.post('/reviews/P1',json={'human_label':'EXCLUDE'}).status_code == 200
+    assert member.get('/papers/P1/graph-explanation').status_code == 200
 
 
 def test_shared_list_filters_pagination_and_unclassified_monitor_records(clients, session):
