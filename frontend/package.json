@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "check:filter": "esbuild scripts/filter_contract_check.ts --bundle --platform=node --format=cjs --outfile=/tmp/pas-filter-contract.cjs && node /tmp/pas-filter-contract.cjs",
     "check:chat": "esbuild scripts/chat_contract_check.ts --bundle --platform=node --format=cjs --outfile=/tmp/pas-chat-contract.cjs && node /tmp/pas-chat-contract.cjs",
-    "check:transfer": "esbuild scripts/transfer_markdown_contract_check.tsx --bundle --platform=node --format=cjs --define:import.meta.env.VITE_API_BASE='\"http://localhost:8000\"' --define:import.meta.env.VITE_PAPER_API_BASE='\"http://localhost:8000\"' --define:import.meta.env.VITE_USE_MOCK='\"false\"' --outfile=/tmp/pas-transfer-markdown-contract.cjs && node /tmp/pas-transfer-markdown-contract.cjs",
+    "check:transfer": "esbuild scripts/transfer_markdown_contract_check.tsx --bundle --platform=node --format=cjs --define:import.meta.env.VITE_API_BASE='\"http://localhost:8000\"' --define:import.meta.env.VITE_PAPER_API_BASE='\"http://localhost:8000\"' --define:import.meta.env.PROD=false --define:import.meta.env.DEV=false --define:import.meta.env.VITE_INSTITUTION_API_BASE='\"http://localhost:8000\"' --define:import.meta.env.VITE_USE_MOCK='\"false\"' --outfile=/tmp/pas-transfer-markdown-contract.cjs && node /tmp/pas-transfer-markdown-contract.cjs",
     "preview": "vite preview",
     "build:reading": "tsc --noEmit && vite build --config vite.reading.config.ts"
   },
