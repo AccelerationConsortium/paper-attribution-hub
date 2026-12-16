@@ -1,0 +1,23 @@
+{
+  "name": "PAS research workspace",
+  "build": { "dockerfile": "Dockerfile" },
+  "features": {
+    "ghcr.io/devcontainers/features/node:2": { "version": "22", "installYarnUsingApt": false, "pnpmVersion": "none" },
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/devcontainers/features/aws-cli:1": {},
+    "ghcr.io/devcontainers/features/sshd:1": { "version": "latest" }
+  },
+  "hostRequirements": { "cpus": 2, "memory": "8gb", "storage": "32gb" },
+  "remoteUser": "vscode",
+  "postCreateCommand": "bash scripts/cloud/setup.sh",
+  "forwardPorts": [8877],
+  "portsAttributes": {
+    "8877": { "label": "PAS private development preview", "onAutoForward": "notify", "visibility": "private" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "dbaeumer.vscode-eslint", "openai.chatgpt"],
+      "settings": { "python.defaultInterpreterPath": "${workspaceFolder}/backend/.venv/bin/python" }
+    }
+  }
+}

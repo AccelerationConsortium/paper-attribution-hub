@@ -3,16 +3,21 @@ from __future__ import annotations
 import os
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api.auth import require_api_key
 from app.classification_labels import REVIEW_LABELS
+from app.config import settings
 from app.db import get_session
 from app.models import HumanReview, Paper
 from app.schemas import HumanReviewIn, HumanReviewOut
 from app.services.active_learning import on_review_submitted
 from app.services.staged_screening import apply_paper_screening
+from app.services.stage1_readiness import (
+    STAGE1_NOT_READY_DETAIL,
+    derived_views_available,
+)
 
 router = APIRouter(prefix="/reviews", tags=["reviews"])
 
@@ -25,9 +30,10 @@ router = APIRouter(prefix="/reviews", tags=["reviews"])
 def submit_review(
     paper_id: str,
     payload: HumanReviewIn,
-    background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
 ) -> HumanReviewOut:
+    if not derived_views_available(session):
+        raise HTTPException(status_code=409, detail=STAGE1_NOT_READY_DETAIL)
     paper = session.get(Paper, paper_id)
     if paper is None:
         raise HTTPException(status_code=404, detail=f"Paper {paper_id} not found")
@@ -66,19 +72,27 @@ def submit_review(
         review.sdl_judgement = payload.sdl_judgement
         review.ac_relevance_judgement = payload.ac_relevance_judgement
         review.ai_for_science_judgement = payload.ai_for_science_judgement
-        review.review_status = payload.review_status or (
-            "NEEDS_FULLTEXT"
-            if "INSUFFICIENT_EVIDENCE"
-            in {
-                payload.sdl_judgement,
-                payload.ac_relevance_judgement,
-            }
-            else (
-                "COMPLETED"
-                if payload.sdl_judgement and payload.ac_relevance_judgement
-                else "PARTIAL"
+        if settings.sdl_stage1_only:
+            review.review_status = payload.review_status or (
+                "NEEDS_FULLTEXT"
+                if payload.sdl_judgement == "INSUFFICIENT_EVIDENCE"
+                else "COMPLETED"
             )
-        )
+        else:
+            review.review_status = payload.review_status or (
+                "NEEDS_FULLTEXT"
+                if "INSUFFICIENT_EVIDENCE"
+                in {
+                    payload.sdl_judgement,
+                    payload.ac_relevance_judgement,
+                }
+                else (
+                    "COMPLETED"
+                    if payload.sdl_judgement
+                    and payload.ac_relevance_judgement
+                    else "PARTIAL"
+                )
+            )
         review.evidence_level = payload.evidence_level
         review.judgement_basis = payload.judgement_basis
     review.corrected_topics = payload.corrected_topics
@@ -105,35 +119,31 @@ def submit_review(
     ):
         paper.classification.needs_review = False
         paper.classification.review_priority = 0.0
-    session.commit()
-    session.refresh(review)
+    session.flush()
 
-    # v0.7: active learning is on by default; tests/ops can opt out with
-    # PAS_ACTIVE_LEARNING=0.
-    learning_actions = None
+    # Stage 1 labels flow through the frozen batch manifest, never through the
+    # legacy AC-oriented active-learning path.
     if (
-        normalized_human_label is not None
+        not settings.sdl_stage1_only
+        and normalized_human_label is not None
         and os.environ.get("PAS_ACTIVE_LEARNING", "1") == "1"
     ):
         try:
-            learning_actions = on_review_submitted(
+            on_review_submitted(
                 session,
                 paper_id,
                 new_label=normalized_human_label,
                 previous_label=previous_label,
                 reviewer=review.reviewer,
                 run_retraining=False,
+                commit=False,
             )
-            if learning_actions["training_feedback_recorded"]:
-                from app.services.model_evolution import (
-                    run_model_evolution_background,
-                )
-
-                background_tasks.add_task(run_model_evolution_background)
         except Exception:
             # Active learning must never break submit.
             pass
-    apply_paper_screening(session, paper)
+    apply_paper_screening(session, paper, commit=False)
+    session.commit()
+    session.refresh(review)
 
     return HumanReviewOut(
         paper_id=review.paper_id,

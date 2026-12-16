@@ -7,16 +7,21 @@ This document describes the full AWS deployment architecture and operational pro
 ```
 Internet
     │
-    ├── api.example.com → Route53 → ACM → ALB (public) → ECS Fargate (private) → RDS PostgreSQL + pgvector (private)
-    │
-    └── app.example.com → Route53 → ACM → CloudFront → S3 (static React SPA)
+    └── app.example.com → Route53 → ACM → CloudFront
+                                      ├── S3 (static React SPA)
+                                      └── /api/* → ALB → ECS Fargate → RDS PostgreSQL + pgvector
+
+EventBridge
+    ├── every 5 min → short-lived Fargate model worker → RDS + model registry
+    └── daily 06:00 UTC → short-lived Fargate ETL worker → RDS + review queue
 
 Side services:
     S3 (review artifacts, model snapshots, exports)
     SSM Parameter Store (API keys)
     Secrets Manager (database credentials)
     ECR (Docker images)
-    CloudWatch (logs, metrics, alarms)
+    CloudWatch (API/worker logs, metrics, alarms)
+    SQS (worker invocation and non-zero-exit failure queue)
 ```
 
 ## File Structure
@@ -32,6 +37,7 @@ aws/
 │   ├── vpc.tf           # VPC, subnets, NAT, endpoints
 │   ├── security_groups.tf
 │   ├── ecs.tf           # Fargate cluster, service, task
+│   ├── workers.tf       # EventBridge, short-lived worker task, failure queue
 │   ├── alb.tf           # Load balancer, target group
 │   ├── ecr.tf           # Docker registry
 │   ├── rds.tf           # PostgreSQL 16 + pgvector
@@ -45,8 +51,6 @@ aws/
 │   └── variables/
 │       ├── dev.tfvars
 │       └── prod.tfvars
-├── ecs/
-│   └── task-definition.json  # Template for CI/CD
 └── scripts/
     └── deploy.sh             # One-command deploy
 ```
@@ -55,30 +59,15 @@ aws/
 
 ### Prerequisites
 
-1. AWS account with IAM admin user
+1. AWS account with an AdministratorAccess SSO role
 2. Terraform >= 1.5 installed
 3. Docker installed (for image builds)
 4. Domain name (optional — use auto-generated AWS URLs instead)
 
 ### One-Time Setup
 
-Follow [aws-console-setup.md](./aws-console-setup.md) for the manual AWS console steps, then:
-
-```bash
-# Deploy infrastructure
-cd aws/terraform
-terraform init
-terraform plan -var-file="variables/dev.tfvars" -out=tfplan
-terraform apply tfplan
-
-# Push initial Docker image
-ECR_REPO=$(terraform output -raw ecr_repository_url)
-aws ecr get-login-password | docker login --username AWS --password-stdin "$ECR_REPO"
-docker build -t "$ECR_REPO:latest" -f ../../backend/Dockerfile ../..
-docker push "$ECR_REPO:latest"
-```
-
-Or use the deploy script:
+Follow [aws-console-setup.md](./aws-console-setup.md) for SSO and optional
+domain setup, then use the deployment script:
 ```bash
 ./aws/scripts/deploy.sh dev
 ```
@@ -86,11 +75,22 @@ Or use the deploy script:
 ### CI/CD
 
 On every push to `main`, GitHub Actions:
-1. Builds and pushes the backend Docker image to ECR
-2. Deploys to ECS (rolling update with health check)
-3. Builds the frontend with production `VITE_API_BASE`
-4. Syncs `dist/` to S3
-5. Invalidates CloudFront cache
+1. Builds and pushes the backend and metadata-only institution images to ECR.
+2. Rolls both ECS services forward and waits for service stability, retaining each
+   service's current networking, task role and runtime settings.
+3. Builds the main and reading frontends with production `VITE_API_BASE=/api`.
+4. Publishes both frontend builds to S3 only after both services stabilize.
+5. Invalidates CloudFront cache.
+
+Configure these repository Actions secrets from the verified running AWS resources:
+`AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `ECR_REPO_URL`,
+`ECR_INSTITUTION_REPO_URL`, `ECS_CLUSTER_NAME`, `ECS_SERVICE_NAME`,
+`ECS_INSTITUTION_SERVICE_NAME`, `FRONTEND_S3_BUCKET`, and
+`CLOUDFRONT_DISTRIBUTION_ID`. The OIDC trust must name
+`AccelerationConsortium/paper-attribution-hub`; its deploy role needs permission
+for both ECR repositories/services and only the task roles it must pass.
+Repository transfer does not establish that deployment secrets or AWS trust are
+configured; verify both before release.
 
 Authentication uses OIDC — no AWS access keys stored in GitHub.
 
@@ -104,6 +104,7 @@ Authentication uses OIDC — no AWS access keys stored in GitHub.
 | `/paper-attribution-{env}/kimi-api-key` | SecureString | Kimi (MoonShot) API key |
 | `/paper-attribution-{env}/semantic-scholar-api-key` | SecureString | Semantic Scholar API key |
 | `/paper-attribution-{env}/openalex-mailto` | String | OpenAlex polite email |
+| `/paper-attribution-{env}/zotero-api-key` | SecureString | Read-only Zotero group-library API key |
 
 ### ECS Container Environment (auto-set by Terraform)
 
@@ -114,13 +115,41 @@ Authentication uses OIDC — no AWS access keys stored in GitHub.
 | `PAS_S3_ARTIFACTS_BUCKET` | S3 bucket name |
 | `PAS_AWS_REGION` | Primary region |
 | `PAS_KIMI_MODEL` | From `var.kimi_model` tfvars |
+| `PAS_ZOTERO_GROUP_ID` | From `var.zotero_group_id` tfvars |
+| `PAS_ZOTERO_TIER1_COLLECTION` | From `var.zotero_tier1_collection` tfvars |
+| `PAS_ZOTERO_TIER2_COLLECTION` | From `var.zotero_tier2_collection` tfvars |
+| `PAS_ZOTERO_API_KEY` | SSM SecureString |
+| `PAS_ACTIVE_RETRAIN_EVERY` | Review batch size (20 by default) |
+| `PAS_MODEL_AUTO_PROMOTE` | `false` by default; passing candidates stay staged |
+| `PAS_BUILD_REVISION` | Immutable image tag used for audit lineage |
+
+## Scheduled data and model workers
+
+The API service is kept responsive and does not train models inside a web
+request. Every five minutes EventBridge starts a short-lived Fargate task that
+reconciles durable review feedback and trains only complete 20-paper batches.
+At 06:00 UTC another task incrementally classifies unscored/stale papers and
+refreshes staged screening. Both tasks use the same repository and image; ETL
+is not split into a second repository.
+
+The worker is sized at 2 vCPU, 4 GiB RAM, and 40 GiB ephemeral storage. This
+corpus is currently a bounded, intermittent job, so Fargate is simpler and
+cheaper operationally than maintaining EC2 instances. If measured training
+duration or memory later exceeds this profile, the same container can move to
+AWS Batch on EC2 Spot; that is a capacity change, not a reason to weaken model
+validation or automatic-promotion controls.
+
+EventBridge delivery failures, tasks that fail to start, and non-zero container
+exits are routed to the worker failure SQS queue. A CloudWatch alarm fires when
+the queue becomes non-empty. Model-training concurrency is additionally guarded
+by the database lease in `model_training_state`.
 
 ## S3 Artifact Storage
 
 ### Bucket Structure
 
 ```
-s3://paper-attribution-artifacts-{env}/
+s3://paper-attribution-artifacts-{env}-{account_id}/
 ├── reviews/{paper_id}/
 │   ├── review_{timestamp}.json
 │   └── evidence_tree_{timestamp}.json
@@ -134,6 +163,9 @@ s3://paper-attribution-artifacts-{env}/
 │       └── embeddings.npy
 ├── pipeline-runs/{run_id}/
 │   └── summary.json
+├── database-backups/{timestamp}/
+│   ├── paper_attribution.dump
+│   └── manifest.json
 └── logs/daily-pipeline/YYYY/MM/DD/
     └── run.log
 ```
@@ -188,6 +220,7 @@ terraform apply
 ```bash
 # CloudWatch Logs
 aws logs tail /ecs/paper-attribution-prod-backend --follow
+aws logs tail /ecs/paper-attribution-prod-worker --follow
 
 # Or via AWS Console: CloudWatch → Log groups → /ecs/paper-attribution-prod-backend
 ```
@@ -208,12 +241,17 @@ psql -h localhost -p 5433 -U pas_admin -d paper_attribution
 ### Backup and Restore
 
 ```bash
-# Export from RDS
-pg_dump -h <rds-endpoint> -U pas_admin -d paper_attribution -Fc -f backup.dump
+# Fail-closed export to the private artifact bucket; prints a verified s3:// URI
+python -m app.scripts.backup_database_to_s3
 
-# Import to local
+# Import a downloaded backup to an empty local database
 pg_restore -h localhost -U pas -d paper_attribution backup.dump
 ```
+
+For corpus replacement, follow
+[`backend/docs/zotero_cutover.md`](../backend/docs/zotero_cutover.md). Do not clear production until
+the backup command has returned a verified reference and Zotero dry-run counts
+are non-zero.
 
 ### Infrastructure Changes
 
@@ -252,7 +290,7 @@ definition and immutable ECR image tag before releasing a backend change.
 Rollback uses that task definition, followed by ECS service stability and
 API health/data checks.
 
-For a frontend rollback, publish the previously verified frontend
+For a frontend rollback, publish the previously verified main and reading
 builds to S3 and invalidate CloudFront. Database recovery is separate: use a
 verified RDS snapshot or S3 database backup, and check schema compatibility
 before changing the active database. Do not overwrite production data as

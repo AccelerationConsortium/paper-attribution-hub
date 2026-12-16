@@ -26,11 +26,15 @@ import {
 import { isLatestRequest, resultForScope } from "../src/lib/scopedResult";
 
 const fresh = filterFromSearchParams(new URLSearchParams());
-assert.deepEqual(fresh.labels, ["CORE_RELEVANT", "RELATED_RELEVANT"]);
+assert.deepEqual(fresh.labels, []);
 assert.deepEqual(
   canonicalFilterSearchParams().getAll("labels"),
-  ["CORE_RELEVANT", "RELATED_RELEVANT"],
+  [],
 );
+
+const relevantUrl = new URLSearchParams("labels=CORE_RELEVANT&labels=RELATED_RELEVANT");
+assert.deepEqual(filterFromSearchParams(relevantUrl).labels, ["CORE_RELEVANT", "RELATED_RELEVANT"]);
+assert.deepEqual(canonicalFilterSearchParams(relevantUrl).getAll("labels"), ["CORE_RELEVANT", "RELATED_RELEVANT"]);
 
 const showAllUrl = filterToSearchParams({ ...fresh, labels: [] });
 assert.deepEqual(showAllUrl.getAll("labels"), ["all"]);
@@ -196,7 +200,6 @@ for (const page of [
 }
 
 for (const page of [
-  "src/pages/GeographicPage.tsx",
   "src/pages/TimelinePage.tsx",
   "src/pages/NetworkPage.tsx",
   "src/pages/SankeyPage.tsx",
@@ -255,33 +258,34 @@ assert.equal(reviewQueueSource.includes("Unassigned"), true);
 assert.equal(reviewQueueSource.includes("Claim for me"), true);
 assert.equal(apiSource.includes("updateReviewAssignment"), true);
 const geographicSource = readFileSync("src/pages/GeographicPage.tsx", "utf8");
-assert.equal(geographicSource.includes("geographicCenterFromSearchParams"), true);
-assert.equal(geographicSource.includes("geographicCenterToSearchParams"), true);
-assert.equal(geographicSource.includes("university of toronto"), true);
-assert.equal(geographicSource.includes("collaboration growth"), true);
-assert.equal(geographicSource.includes("causal influence or citation impact"), true);
-assert.equal(geographicSource.includes("Year-by-year values"), true);
-assert.equal(geographicSource.includes("Cumulative collaboration papers"), true);
-assert.equal(geographicSource.includes("prefers-reduced-motion: reduce"), true);
+// Geography now uses the isolated metadata snapshot, with effect cleanup to
+// reject late responses and country drill-down instead of legacy graph centers.
+assert.equal(geographicSource.includes("getMetadataGeographic(new URLSearchParams(dataQuery))"), true);
+assert.equal(geographicSource.includes("if (active) setReport(value)"), true);
+assert.equal(geographicSource.includes("return () => { active = false; }"), true);
+assert.equal(geographicSource.includes("[dataQuery, retry]"), true);
+assert.equal(geographicSource.includes("/geographic/country/${countryCode}"), true);
+assert.equal(geographicSource.includes("report.audit.algorithm"), true);
+assert.equal(geographicSource.includes("report.scope.unmapped_papers"), true);
+const geographicStyles = readFileSync("src/pages/GeographicPage.module.css", "utf8");
+assert.equal(geographicStyles.includes("prefers-reduced-motion: reduce"), true);
 const multiGraphSource = readFileSync("src/pages/MultiGraphPage.tsx", "utf8");
 assert.equal(multiGraphSource.includes("Search visible names"), true);
 assert.equal(multiGraphSource.includes("How to read the graph"), true);
-assert.equal(multiGraphSource.includes("Hidden node IDs are retained in the URL and audit"), true);
+assert.equal(multiGraphSource.includes("excluded_node_ids: excludedNodeIds"), true);
+assert.equal(multiGraphSource.includes("updateProjection({ excludedNodeIds: [] })"), true);
 const reportSource = readFileSync("src/pages/ReportPage.tsx", "utf8");
-assert.equal(
-  reportSource.includes("JSON.stringify([searchKey, enabledSections, backend, policyState])"),
-  reportSource.includes("report_entity"),
-  reportSource.includes("university_of_toronto"),
-  reportSource.includes("toronto"),
-  reportSource.includes("ac_sdl_overlap"),
-  reportSource.includes("report_evidence_mode"),
-  reportSource.includes("report_evidence_confidence_threshold"),
-  reportSource.includes("report_evidence_allow_needs_fulltext"),
-  reportSource.includes("report_evidence_allow_abstract_only"),
-  reportSource.includes("report_evidence_exclude_unreviewed_broad"),
-  reportSource.includes("Evidence scope"),
-  true,
-);
+assert.equal(reportSource.includes("JSON.stringify([searchKey, enabledSections, backend, policyState])"), true);
+assert.equal(reportSource.includes("report_entity"), true);
+assert.equal(reportSource.includes("university_of_toronto"), true);
+assert.equal(reportSource.includes("toronto"), true);
+assert.equal(reportSource.includes("ac_sdl_overlap"), true);
+assert.equal(reportSource.includes("report_evidence_mode"), true);
+assert.equal(reportSource.includes("report_evidence_confidence_threshold"), true);
+assert.equal(reportSource.includes("report_evidence_allow_needs_fulltext"), true);
+assert.equal(reportSource.includes("report_evidence_allow_abstract_only"), true);
+assert.equal(reportSource.includes("report_evidence_exclude_unreviewed_broad"), true);
+assert.equal(reportSource.includes("Evidence scope"), true);
 const coauthorSource = readFileSync(
   "src/pages/CoauthorNetworkPage.tsx",
   "utf8",

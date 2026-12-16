@@ -47,6 +47,7 @@ resource "aws_iam_role_policy" "ecs_execution_secrets" {
           aws_ssm_parameter.kimi_api_key.arn,
           aws_ssm_parameter.semantic_scholar_api_key.arn,
           aws_ssm_parameter.openalex_mailto.arn,
+          aws_ssm_parameter.zotero_api_key.arn,
         ]
       },
       {
@@ -103,18 +104,31 @@ resource "aws_iam_role_policy" "ecs_task_s3" {
   })
 }
 
+resource "aws_iam_role_policy" "admin_frontend_assets" {
+  name = "${local.name_prefix}-admin-frontend-assets"
+  role = aws_iam_role.ecs_task.id
+  policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Action = ["s3:GetObject"], Resource = ["${aws_s3_bucket.frontend.arn}/protected-legacy/*"] }]
+  })
+}
+
 # =============================================
 # GitHub Actions OIDC (passwordless CI/CD auth)
 # =============================================
 
 resource "aws_iam_openid_connect_provider" "github" {
-  count = var.github_org != "" ? 1 : 0
+  count = var.github_org != "" && var.github_oidc_provider_arn == "" ? 1 : 0
 
   url             = "https://token.actions.githubusercontent.com"
   client_id_list  = ["sts.amazonaws.com"]
   thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
 
   tags = local.common_tags
+}
+
+locals {
+  github_oidc_provider_arn = var.github_oidc_provider_arn != "" ? var.github_oidc_provider_arn : try(aws_iam_openid_connect_provider.github[0].arn, null)
 }
 
 resource "aws_iam_role" "github_actions" {
@@ -127,7 +141,7 @@ resource "aws_iam_role" "github_actions" {
       {
         Effect = "Allow"
         Principal = {
-          Federated = aws_iam_openid_connect_provider.github[0].arn
+          Federated = local.github_oidc_provider_arn
         }
         Action = "sts:AssumeRoleWithWebIdentity"
         Condition = {
@@ -211,6 +225,7 @@ resource "aws_iam_role_policy" "github_actions" {
         Resource = [
           aws_iam_role.ecs_execution.arn,
           aws_iam_role.ecs_task.arn,
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.name_prefix}-institution-task",
         ]
       },
       {
@@ -223,5 +238,14 @@ resource "aws_iam_role_policy" "github_actions" {
         Resource = "*"
       },
     ]
+  })
+}
+
+resource "aws_iam_role_policy" "reader_pairing" {
+  name = "${local.name_prefix}-reader-pairing"
+  role = aws_iam_role.ecs_task.id
+  policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Effect = "Allow", Action = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"], Resource = "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.current.account_id}:table/${var.pas_slack_table}" }]
   })
 }

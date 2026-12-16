@@ -102,8 +102,8 @@ def build_coauthor_graph(
 ) -> nx.Graph:
     """Author-level co-authorship graph (used by v0.1 endpoint + graph signals).
 
-    Uses lean SQL queries instead of loading full Paper ORM objects to stay
-    within Render's 512 MB memory limit.
+    Uses lean SQL queries instead of loading full Paper ORM objects to limit
+    memory usage.
     """
     from collections import defaultdict
     from app.models import PaperClassification
@@ -303,8 +303,8 @@ def _normalized_diversity(count: int) -> float:
 def build_institution_graph(session: Session) -> nx.Graph:
     """Institution-level collaboration graph (figure.md §recommended-MVP-set).
 
-    Uses lean SQL JOINs instead of loading full Paper ORM objects to stay
-    within Render's 512 MB memory limit.
+    Uses lean SQL JOINs instead of loading full Paper ORM objects to limit
+    memory usage.
     """
     from collections import defaultdict
 
@@ -494,8 +494,15 @@ def evans_chen_c_norm(g: nx.Graph) -> dict[str, float]:
             continue
         try:
             denom = beta - math.log(k) / ln_zbar
-            c_fit = 1.0 / denom if denom > 1e-9 else c_actual
-            c_norm[node] = c_actual / c_fit
+            # Guard: negative denom means ln(k)/ln(z̄) > β, producing a negative
+            # c_fit, which in turn yields a meaningless negative c_norm ratio.
+            # This happens for high-degree nodes in sparse co-authorship graphs.
+            # We clamp c_fit to a small positive epsilon so c_norm stays ≥ 0.
+            if denom <= 1e-9:
+                c_norm[node] = max(0.0, c_actual / 1e-9)
+            else:
+                c_fit = 1.0 / denom
+                c_norm[node] = max(0.0, c_actual / c_fit)
         except (ValueError, ZeroDivisionError):
             c_norm[node] = 1.0
 

@@ -33,11 +33,15 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+          aws-region: ${{ secrets.AWS_REGION || 'ca-central-1' }}
 
       - name: Login to Amazon ECR
         id: ecr-login
         uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
@@ -48,8 +52,8 @@ jobs:
           tags: |
             ${{ secrets.ECR_REPO_URL }}:${{ github.sha }}
             ${{ secrets.ECR_REPO_URL }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
 
   # =============================================
   # Backend: Deploy to ECS Fargate
@@ -64,12 +68,40 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+          aws-region: ${{ secrets.AWS_REGION || 'ca-central-1' }}
+
+      - name: Read current ECS task definition
+        env:
+          ECS_CLUSTER: ${{ secrets.ECS_CLUSTER_NAME }}
+          ECS_SERVICE: ${{ secrets.ECS_SERVICE_NAME }}
+        run: |
+          TASK_DEFINITION_ARN="$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --query 'services[0].taskDefinition' \
+            --output text)"
+          aws ecs describe-task-definition \
+            --task-definition "$TASK_DEFINITION_ARN" \
+            --query taskDefinition \
+            > /tmp/current-task-def.json
 
       - name: Render ECS task definition with new image tag
         run: |
-          jq '.[0].image = "${{ secrets.ECR_REPO_URL }}:${{ github.sha }}"' \
-            aws/ecs/task-definition.json > /tmp/task-def.json
+          jq 'del(
+                .taskDefinitionArn,
+                .revision,
+                .status,
+                .requiresAttributes,
+                .compatibilities,
+                .registeredAt,
+                .registeredBy
+              )
+              | del(.containerDefinitions[0].command)
+              | .containerDefinitions[0].environment |= map(select(
+                  (.name | startswith("READING_") or startswith("P0_") or startswith("JEV_BUNDLE")) | not
+                ))
+              | .containerDefinitions[0].image = "${{ secrets.ECR_REPO_URL }}:${{ github.sha }}"' \
+            /tmp/current-task-def.json > /tmp/task-def.json
 
       - name: Deploy to Amazon ECS
         uses: aws-actions/amazon-ecs-deploy-task-definition@v2
@@ -79,11 +111,72 @@ jobs:
           cluster: ${{ secrets.ECS_CLUSTER_NAME }}
           wait-for-service-stability: true
 
+  # The institution service keeps its metadata-only image and task role.
+  build-and-push-institution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION || 'ca-central-1' }}
+      - uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+      - name: Build and push metadata-only institution image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: backend/Dockerfile.institution
+          push: true
+          tags: ${{ secrets.ECR_INSTITUTION_REPO_URL }}:${{ github.sha }}
+          cache-from: type=gha,scope=institution
+          cache-to: type=gha,scope=institution,mode=max
+
+  deploy-institution:
+    needs: build-and-push-institution
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION || 'ca-central-1' }}
+      - name: Render current institution task with the new image
+        env:
+          ECS_CLUSTER: ${{ secrets.ECS_CLUSTER_NAME }}
+          ECS_SERVICE: ${{ secrets.ECS_INSTITUTION_SERVICE_NAME }}
+          INSTITUTION_IMAGE: ${{ secrets.ECR_INSTITUTION_REPO_URL }}:${{ github.sha }}
+        run: |
+          TASK_DEFINITION_ARN="$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
+            --query 'services[0].taskDefinition' --output text)"
+          aws ecs describe-task-definition --task-definition "$TASK_DEFINITION_ARN" \
+            --query taskDefinition > /tmp/institution-current.json
+          jq --arg image "$INSTITUTION_IMAGE" '
+            del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
+                .compatibilities, .registeredAt, .registeredBy)
+            | del(.containerDefinitions[0].command)
+            | .containerDefinitions[0].environment |= map(select(
+                (.name | startswith("P0_")) | not
+              ))
+            | .containerDefinitions[0].image = $image
+          ' /tmp/institution-current.json > /tmp/institution-task.json
+      - name: Deploy metadata-only institution service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: /tmp/institution-task.json
+          service: ${{ secrets.ECS_INSTITUTION_SERVICE_NAME }}
+          cluster: ${{ secrets.ECS_CLUSTER_NAME }}
+          wait-for-service-stability: true
+
   # =============================================
   # Frontend: Build → S3 sync → CloudFront invalidate
   # =============================================
   deploy-frontend:
-    needs: deploy-backend
+    needs: [deploy-backend, deploy-institution]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -97,23 +190,22 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         env:
-          VITE_API_BASE: ${{ secrets.VITE_API_BASE }}
+          VITE_API_BASE: /api
           VITE_USE_MOCK: "false"
         run: |
           npm ci
           npm run build
+          npm run build:reading
 
       - name: Configure AWS credentials via OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+          aws-region: ${{ secrets.AWS_REGION || 'ca-central-1' }}
 
       - name: Sync to S3
         run: |
-          aws s3 sync frontend/dist/ s3://${{ secrets.FRONTEND_S3_BUCKET }}/ \
-            --delete \
-            --cache-control "max-age=31536000,public,immutable"
+          bash aws/scripts/publish_frontend.sh frontend/dist frontend/dist-reading "${{ secrets.FRONTEND_S3_BUCKET }}"
 
       - name: Invalidate CloudFront cache
         run: |

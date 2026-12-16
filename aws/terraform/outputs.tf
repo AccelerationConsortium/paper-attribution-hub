@@ -3,8 +3,8 @@
 # ---------------------------------------------------------------------------
 
 output "api_endpoint" {
-  description = "API base URL (ALB DNS or custom domain)"
-  value       = var.api_domain != "" ? "https://${var.api_domain}" : "http://${aws_lb.main.dns_name}"
+  description = "Same-origin API base URL through CloudFront"
+  value       = "${var.frontend_domain != "" ? "https://${var.frontend_domain}" : "https://${aws_cloudfront_distribution.frontend.domain_name}"}/api"
 }
 
 output "frontend_url" {
@@ -35,6 +35,26 @@ output "ecs_cluster_name" {
 output "ecs_service_name" {
   description = "ECS service name (for CI/CD)"
   value       = aws_ecs_service.backend.name
+}
+
+output "worker_task_definition_arn" {
+  description = "Task definition used by scheduled and event-driven ETL workers"
+  value       = aws_ecs_task_definition.worker.arn
+}
+
+output "worker_security_group_id" {
+  description = "Security group for one-off and scheduled worker tasks"
+  value       = aws_security_group.worker.id
+}
+
+output "private_subnet_ids" {
+  description = "Private subnets used by scheduled and one-off worker tasks"
+  value       = aws_subnet.private[*].id
+}
+
+output "worker_failure_queue_url" {
+  description = "SQS queue receiving scheduling and non-zero worker task failures"
+  value       = aws_sqs_queue.worker_failures.url
 }
 
 output "cloudfront_distribution_id" {

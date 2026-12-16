@@ -118,22 +118,40 @@ POST /reviews/{paper_id}         # correct label (existing endpoint)
 `POST /reviews/{paper_id}` and the confirm endpoint feed the **active learning
 loop** when a complete review contains an explicit classifier label. Every 20
 distinct eligible reviewed papers trigger a full retrain on all allowed
-training labels. The candidate is evaluated out-of-fold and on a required,
-training-disjoint fixed validation set; it is atomically promoted only when accuracy,
-macro-F1, and supported per-label recall do not regress and at least one
-protected metric strictly improves. Frozen `eval_labels.csv` rows never enter
-training. See [`docs/model_evolution.md`](docs/model_evolution.md).
+training labels. The web request only commits review feedback; an independent
+worker reconciles feedback and drains complete batches. The candidate is
+evaluated out-of-fold and on a required, training-disjoint fixed validation
+set. Passing candidates are retained as `STAGED` by default for shadow review;
+production promotion is a separate, explicitly enabled authority boundary.
+Frozen `eval_labels.csv` rows never enter training. See
+[`docs/model_evolution.md`](docs/model_evolution.md).
 
 `GET /pipeline/runs/latest` and `GET /pipeline/runs` expose the audit log
 so the dashboard can show "last run @ 06:00 — 12 new papers, 3 flagged."
 `GET /model-evolution/status` and `GET /model-evolution/runs` expose the
-20-review pulse and every promoted, rejected, or failed candidate.
+20-review pulse and every staged, promoted, rejected, or failed candidate.
 
 Every trust-sensitive analytics response (timeline, institution network,
 geographic collaboration, and multi-graph) includes the canonical filter,
 filter fingerprint, paper-set hash, coverage counts, corpus-source breakdown,
 algorithm identifier, and metric definitions. `GET /analytics/scope` replays
 the same evidence scope independently; see [`docs/filter_spec.md`](docs/filter_spec.md).
+
+### Adjudication boundary and publication-status monitor
+
+Automatic label overrides (LLM judge, learned classifier) are recorded on
+`paper_classifications.model_override`. An override inside one decision tier
+(CORE ↔ RELATED, ADJACENT ↔ EXCLUDE) is auto-accepted; one that crosses a tier
+(positive / uncertain / negative) is applied but keeps the paper in
+`UNCERTAIN_REVIEW`, so a model can never silently screen a paper out.
+
+`PAS_PIPELINE_STATUS_CHECK=1` (or `"do_status_check": true` on
+`POST /pipeline/run`) checks DOIs against Crossref `updated-by` and OpenAlex
+`is_retracted` (`PAS_PIPELINE_STATUS_LIMIT`, default 200 per run). The monitor
+never changes labels: retractions, withdrawals and expressions of concern raise
+review priority and appear at `GET /publication-status/alerts` until
+`POST /publication-status/{paper_id}/acknowledge`. Corrections are recorded but
+do not alert; a failed lookup never downgrades a recorded status.
 
 ### Cross-SDL knowledge base (v0.8)
 
@@ -144,12 +162,15 @@ power per-entity and per-lab knowledge pages and lab-to-lab transfer analytics.
 
 ```bash
 # Build / refresh the KB (idempotent):
-python -m app.scripts.ingest_scopus_batch --reset   # corpus (11,268 papers incl. 483 AC gold)
+python -m app.scripts.sync_zotero --dry-run --tier all --json
+python -m app.scripts.sync_zotero --classify       # authoritative Zotero corpus
 python -m app.scripts.build_lab_registry            # regenerate data/sdl_labs.yaml from ac_members.csv
 python -m app.scripts.seed_sdl_labs                 # upsert labs + map papers to labs
 python -m app.scripts.run_entity_extraction         # typed entities with evidence links
 python -m app.scripts.backfill_references           # citation edges via OpenAlex (network required)
 python -m app.scripts.export_kb_md                  # OKF-compatible Markdown KB → outputs/kb/
+python -m app.scripts.export_llm_wiki               # content-addressed ingest into llm-wiki/
+python -m app.scripts.lint_llm_wiki --json          # read-only live-vault health report
 python -m app.scripts.run_evolutionary_transfer_search --target sdl4
 python -m app.scripts.export_graph_ml_dataset       # GNN-ready graph JSONL → outputs/graph_ml/
 ```
@@ -160,6 +181,39 @@ APIs: `/kb/summary`, `/kb/entities`, `/kb/entities/{type}/{name}`, `/kb/labs/{id
 evolutionary search over DB TKUs plus the 483 AC focused `knowledge_json` files, then the CLI
 writes Karpathy-style autosearch run cards under `llm-wiki/autosearch/`. Gold-label expansion
 workflow: see `docs/labeling_workflow.md`.
+
+The knowledge lifecycle is explicit: **ingest** updates only affected generated
+pages and records a manifest; **query** uses reviewed syntheses and generated
+pages only to plan retrieval while final claims still require paper/chunk
+evidence; **lint** checks the complete live vault, including pages written by
+other workflows. Chat answers may be archived as synthesis drafts through
+`POST /wiki/syntheses`; curators can read the draft queue through
+`GET /wiki/syntheses?review_status=draft`. Only citation-grounded or verified
+read-only structured answers can be promoted through
+`POST /wiki/syntheses/{id}/review`. `GET /wiki/lint` exposes the same live-vault
+health report as the CLI. Mutating synthesis routes follow the existing
+`PAS_API_KEY` / `X-API-Key` policy.
+
+Paper-content knowledge is available as a separate, classification-neutral
+pipeline. It compiles only methods, materials, instruments, and software with
+chunk evidence; exports deterministic JSONL for domain adaptation; and audits
+real model-tokenizer fragmentation before any vocabulary change:
+
+```bash
+python -m app.scripts.build_scientific_knowledge --json
+python -m app.scripts.export_domain_training_corpus \
+  --output-dir ../outputs/domain-training-corpus --json
+python -m app.scripts.audit_scientific_tokenizer \
+  --corpus ../outputs/domain-training-corpus/domain_corpus.jsonl \
+  --tokenizer huggingface --model path/to/base-tokenizer
+```
+
+Read one compiled record at
+`GET /kb/papers/{paper_id}/scientific-knowledge`. The scientific ontology does
+not include institutions, and these commands do not read classifications or
+human reviews. See
+[`backend/docs/scientific_knowledge.md`](backend/docs/scientific_knowledge.md)
+for the evidence contract, corpus format, and model-adaptation boundary.
 
 The KB Markdown export now follows the Open Knowledge Format shape: each page has
 YAML front matter with `type`, `title`, `description`, `resource`, `tags`, and
@@ -260,12 +314,12 @@ AWS is the only supported deployment target: ECS Fargate (backend), RDS PostgreS
 ### Quick Deploy
 
 ```bash
-# 1. Run the one-time AWS console setup (see docs/aws-console-setup.md)
-# 2. Deploy infrastructure
-./aws/scripts/deploy.sh prod
+# 1. Authenticate with the target AWS SSO profile
+# 2. Bootstrap state, build, deploy, and verify
+./aws/scripts/deploy.sh dev
 
-# 3. Set API keys in SSM (see docs/aws-console-setup.md Step 6)
-# 4. Set GitHub Actions secrets (see docs/aws-console-setup.md Step 7)
+# 3. Set API keys in SSM (see docs/aws-console-setup.md Step 4)
+# 4. Set GitHub Actions secrets (see docs/aws-console-setup.md Step 5)
 # 5. Push to main → CI/CD auto-deploys
 ```
 

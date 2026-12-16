@@ -23,6 +23,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.config import settings
 from app.models import (
     Author,
     HumanReview,
@@ -30,7 +31,10 @@ from app.models import (
     PaperAuthor,
     PaperClassification,
     PaperEvidence,
+    PaperPublicationStatus,
 )
+from app.services.adjudication_boundary import describe as describe_override
+from app.services.publication_status_service import ALERT_STATUSES
 from app.review_contract import infer_corpus_sources, normalize_corpus_sources
 from app.services.staged_screening import (
     REVIEW_ROUTES,
@@ -45,6 +49,8 @@ _W_LOW_CONF_AUTO = 0.30
 _W_DISCOVERED_AUTO = 0.25
 _W_DISQUALIFYING_BUT_HIGH = 0.40
 _W_LEARNED_DISAGREES = 0.20
+_W_CROSS_TIER_OVERRIDE = 0.40
+_W_PUBLICATION_ALERT = 0.50
 _W_NO_REVIEW_YET = 0.05
 _W_NEEDS_FULLTEXT = 0.45
 _W_AGE_DAYS = 0.01  # +0.01 per day since classification, capped at 0.10
@@ -82,6 +88,11 @@ class QueueItem:
     review_assignee: str | None
     review_assigned_at: datetime | None
     review_assigned_by: str | None
+    stage1_manifest_id: str | None
+    stage1_role: str | None
+    stage1_round: int | None
+    stage1_ordinal: int | None
+    jev_advice: dict | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -96,6 +107,7 @@ def compute_priority(
     has_review: bool,
     disqualifying_count: int,
     now: datetime | None = None,
+    publication_status: str | None = None,
 ) -> tuple[float, list[str]]:
     """Return (priority_in_0_1, reasons[]). Higher = surface sooner."""
     if cls is None:
@@ -106,6 +118,13 @@ def compute_priority(
     now = now or datetime.now(UTC)
     reasons: list[str] = []
     score = 0.0
+
+    if publication_status in ALERT_STATUSES:
+        score += _W_PUBLICATION_ALERT
+        reasons.append(
+            f"Publication status is '{publication_status}' (Crossref/OpenAlex) "
+            "— decide whether the attribution still stands."
+        )
 
     if paper.review and paper.review.review_status == "NEEDS_FULLTEXT":
         score += _W_NEEDS_FULLTEXT
@@ -142,12 +161,18 @@ def compute_priority(
             f"— evidence conflicts with the positive label; sanity check required."
         )
 
-    if "learned-" in (cls.model_version or "") and "+judge" not in (
-        cls.model_version or ""
-    ):
+    override = cls.model_override
+    if override and override.get("requires_human"):
+        score += _W_CROSS_TIER_OVERRIDE
+        reasons.append(
+            f"Automatic {describe_override(override)} crossed a decision tier — "
+            "confirm before the new label is trusted."
+        )
+    elif override:
         score += _W_LEARNED_DISAGREES
         reasons.append(
-            f"Learned classifier (v: {cls.model_version}) overrode the rule-based score — verify the override is correct."
+            f"Automatic {describe_override(override)} stayed within one tier — "
+            "auto-accepted; spot-check the override."
         )
 
     if not has_review:
@@ -193,6 +218,7 @@ def refresh_queue(session: Session, *, threshold: float = _FLAG_THRESHOLD) -> in
     now = datetime.now(UTC)
     apply_staged_screening(session, commit=False)
     disqualifying_counts = _disqualifying_counts(session)
+    alert_statuses = _publication_alert_statuses(session)
     review_paper_ids = {
         pid for (pid,) in session.execute(select(HumanReview.paper_id)).all()
     }
@@ -219,6 +245,7 @@ def refresh_queue(session: Session, *, threshold: float = _FLAG_THRESHOLD) -> in
             has_review=paper.id in review_paper_ids,
             disqualifying_count=disqualifying_counts.get(paper.id, 0),
             now=now,
+            publication_status=alert_statuses.get(paper.id),
         )
         priority = max(
             priority,
@@ -230,6 +257,16 @@ def refresh_queue(session: Session, *, threshold: float = _FLAG_THRESHOLD) -> in
             flagged += 1
     session.commit()
     return flagged
+
+
+def _publication_alert_statuses(session: Session) -> dict[str, str]:
+    """Unacknowledged retraction / withdrawal / concern statuses by paper."""
+    rows = session.execute(
+        select(PaperPublicationStatus.paper_id, PaperPublicationStatus.status)
+        .where(PaperPublicationStatus.status.in_(sorted(ALERT_STATUSES)))
+        .where(PaperPublicationStatus.acknowledged_at.is_(None))
+    ).all()
+    return {paper_id: status for paper_id, status in rows}
 
 
 def _disqualifying_counts(session: Session) -> dict[str, int]:
@@ -283,23 +320,31 @@ def list_queue(
         stmt = stmt.where(
             PaperClassification.review_assignee == normalized_assignee
         )
-    stmt = stmt.order_by(desc(PaperClassification.review_priority))
-    stmt = stmt.offset(offset).limit(limit)
+    if settings.sdl_stage1_only:
+        stmt = stmt.order_by(Paper.id)
+    else:
+        stmt = stmt.order_by(desc(PaperClassification.review_priority))
+        stmt = stmt.offset(offset).limit(limit)
 
     review_paper_ids = {
         pid for (pid,) in session.execute(select(HumanReview.paper_id)).all()
     }
     disq = _disqualifying_counts(session)
+    alert_statuses = _publication_alert_statuses(session)
 
     out: list[QueueItem] = []
     now = datetime.now(UTC)
+    from app.services.sdl_stage1_service import stage1_assignment
+
     for paper, cls in session.execute(stmt).all():
+        assignment = stage1_assignment(paper)
         _, reasons = compute_priority(
             paper,
             cls,
             has_review=paper.id in review_paper_ids,
             disqualifying_count=disq.get(paper.id, 0),
             now=now,
+            publication_status=alert_statuses.get(paper.id),
         )
         author_names = [
             link.author.canonical_name
@@ -363,8 +408,42 @@ def list_queue(
                 review_assignee=cls.review_assignee,
                 review_assigned_at=cls.review_assigned_at,
                 review_assigned_by=cls.review_assigned_by,
+                stage1_manifest_id=(
+                    str(assignment.get("manifest_id"))
+                    if assignment and assignment.get("manifest_id")
+                    else None
+                ),
+                stage1_role=(
+                    str(assignment.get("role"))
+                    if assignment and assignment.get("role")
+                    else None
+                ),
+                stage1_round=(
+                    int(assignment["round"])
+                    if assignment and assignment.get("round") is not None
+                    else None
+                ),
+                stage1_ordinal=(
+                    int(assignment["ordinal"])
+                    if assignment and assignment.get("ordinal") is not None
+                    else None
+                ),
             )
         )
+    if settings.sdl_stage1_only:
+        role_order = {"train": 0, "validation": 1, "frozen_test": 2, "pool": 3}
+        out.sort(
+            key=lambda item: (
+                role_order.get(item.stage1_role or "", 4),
+                item.stage1_round or 0,
+                item.stage1_ordinal or 0,
+                item.paper_id,
+            )
+        )
+        return out[offset : offset + limit]
+    from app.services.jev_advisory_service import review_advice
+    if not include_confirmed:
+        review_advice(out, session)
     return out
 
 
@@ -470,7 +549,6 @@ def confirm_classification(
     paper_id: str,
     *,
     reviewer: str | None = None,
-    run_retraining: bool = True,
 ) -> PaperClassification:
     """Lock in the current label as reviewer-confirmed.
 
@@ -497,7 +575,7 @@ def confirm_classification(
     cls.human_confirmed_by = reviewer
     cls.needs_review = False
     cls.review_priority = 0.0
-    session.commit()
+    session.flush()
 
     if os.environ.get("PAS_ACTIVE_LEARNING", "1") == "1":
         try:
@@ -509,12 +587,14 @@ def confirm_classification(
                 new_label=cls.label,
                 previous_label=previous_label,
                 reviewer=reviewer,
-                run_retraining=run_retraining,
+                run_retraining=False,
+                commit=False,
             )
         except Exception:
             # Review confirmation must not be blocked by training-side issues.
             pass
-    apply_paper_screening(session, cls.paper)
+    apply_paper_screening(session, cls.paper, commit=False)
+    session.commit()
 
     return cls
 

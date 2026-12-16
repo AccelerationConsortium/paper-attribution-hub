@@ -15,7 +15,7 @@ variable "environment" {
 variable "aws_region" {
   description = "Primary AWS region for regional resources (VPC, ECS, RDS, ALB, S3)"
   type        = string
-  default     = "us-east-1"
+  default     = "ca-central-1"
 }
 
 # ---------------------------------------------------------------------------
@@ -54,6 +54,12 @@ variable "github_repo" {
   description = "GitHub repository name (e.g., paper-attribution-system)"
   type        = string
   default     = "paper-attribution-system"
+}
+
+variable "github_oidc_provider_arn" {
+  description = "Existing GitHub Actions OIDC provider ARN. Leave empty to create one."
+  type        = string
+  default     = ""
 }
 
 # ---------------------------------------------------------------------------
@@ -120,6 +126,71 @@ variable "image_tag" {
   default     = "latest"
 }
 
+variable "worker_cpu" {
+  description = "CPU units for scheduled Fargate ETL/model-evolution tasks"
+  type        = number
+  default     = 2048
+}
+
+variable "worker_memory" {
+  description = "Memory (MiB) for scheduled Fargate ETL/model-evolution tasks"
+  type        = number
+  default     = 4096
+}
+
+variable "worker_ephemeral_storage" {
+  description = "Ephemeral storage (GiB) for temporary Zotero PDFs and worker artifacts"
+  type        = number
+  default     = 40
+}
+
+variable "worker_schedules_enabled" {
+  description = "Enable EventBridge schedules for model evolution and daily ETL"
+  type        = bool
+  default     = true
+}
+
+variable "model_evolution_schedule" {
+  description = "EventBridge schedule for draining human-review retraining batches"
+  type        = string
+  default     = "rate(5 minutes)"
+}
+
+variable "pipeline_schedule" {
+  description = "EventBridge schedule for the incremental daily pipeline"
+  type        = string
+  default     = "cron(0 6 * * ? *)"
+}
+
+variable "active_retrain_every" {
+  description = "Distinct eligible human reviews required for one retraining batch"
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.active_retrain_every >= 2
+    error_message = "active_retrain_every must be at least 2."
+  }
+}
+
+variable "model_auto_promote" {
+  description = "Allow a passing candidate to replace the production model"
+  type        = bool
+  default     = false
+}
+
+variable "pipeline_discovery" {
+  description = "Allow the scheduled daily pipeline to call external discovery APIs"
+  type        = bool
+  default     = false
+}
+
+variable "pipeline_fulltext" {
+  description = "Allow the scheduled daily pipeline to export Zotero full text"
+  type        = bool
+  default     = false
+}
+
 # ---------------------------------------------------------------------------
 # Application settings
 # ---------------------------------------------------------------------------
@@ -136,8 +207,80 @@ variable "kimi_model" {
   default     = "moonshot-v1-32k"
 }
 
+variable "zotero_group_id" {
+  description = "Authoritative Zotero group-library ID"
+  type        = string
+  default     = ""
+}
+
+variable "zotero_tier1_collection" {
+  description = "Immutable Zotero collection key for Tier 1"
+  type        = string
+  default     = ""
+}
+
+variable "zotero_tier2_collection" {
+  description = "Immutable Zotero collection key for Tier 2; may be empty"
+  type        = string
+  default     = ""
+}
+
+variable "sdl_stage1_only" {
+  description = "Enforce a Zotero Tier 1-only SDL corpus and disable AC-biased learning signals"
+  type        = bool
+  default     = true
+}
+
+variable "sdl_stage1_derived_views_enabled" {
+  description = "Explicitly publish Tier 1 review and derived analytics after full-text training and validation"
+  type        = bool
+  default     = false
+}
+
+variable "sdl_stage1_descriptive_analytics_enabled" {
+  description = "Expose full-text-backed descriptive Tier 1 analytics before classifier promotion"
+  type        = bool
+  default     = false
+}
+
+variable "zotero_sync_on_startup" {
+  description = "Seed an empty database from Zotero during backend startup"
+  type        = bool
+  default     = true
+}
+
+variable "zotero_download_fulltexts" {
+  description = "Download Zotero PDF attachments during sync"
+  type        = bool
+  default     = false
+}
+
 variable "log_retention_days" {
   description = "CloudWatch log retention in days"
   type        = number
   default     = 30
 }
+
+variable "zotero_source_only" {
+  description = "Restrict the corpus to Zotero; false allows author-monitor ingestion"
+  type        = bool
+  default     = true
+}
+
+variable "active_learning_enabled" {
+  description = "Enable active learning outside strict Stage 1 mode"
+  type        = bool
+  default     = true
+}
+
+variable "learned_classifier_enabled" {
+  description = "Enable the learned classifier outside strict Stage 1 mode"
+  type        = bool
+  default     = true
+}
+
+# Reader identity and the admin gateway share one verified Slack workspace.
+variable "pas_public_url" { type = string }
+variable "pas_slack_team_id" { type = string }
+variable "pas_slack_app_id" { type = string }
+variable "pas_slack_table" { type = string }
