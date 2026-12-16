@@ -2,7 +2,7 @@
 
 AWS is the only supported deployment target. Use the
 [AWS deployment guide](../../docs/aws-deployment.md) for provisioning, releases
-and rollback, and the [Codespaces guide](../../docs/cloud-development.zh.md)
+and rollback, and the [Codespaces guide](../../docs/cloud-development.md)
 for development. Local Docker Compose remains available for development.
 
 ## Runtime

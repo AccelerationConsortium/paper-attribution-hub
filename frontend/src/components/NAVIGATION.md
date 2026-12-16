@@ -6,7 +6,7 @@ destinations and pink-gray / blue-gray palette.
 
 - Click **Find a page**, or press **⌘ K / Ctrl K** from the main UI or embedded
   research workspace. Search English page names/descriptions or Chinese aliases
-  such as `机构`, `项目` and `论文`.
+  for institutions, projects and papers.
 - Use **↑ / ↓**, **Enter** and **Esc**. Closing restores focus; navigating moves
   focus to the main content. A native dialog contains keyboard focus.
 - The active highlight follows the label width with a 280 ms transition. Reduced
@@ -15,14 +15,15 @@ destinations and pink-gray / blue-gray palette.
   and a responsive palette.
 
 `navigation.ts` is the shared sidebar/search directory. `access` describes a
-destination; it does not grant access. Existing page gates and backend authorization
-remain authoritative. Restricted destinations retain an administrator hint;
+destination; it does not grant access. Analysis destinations are public under the December 2026 policy. Personal-data
+authorization remains authoritative;
 **Manage access** appears only for administrators. Search runs locally over page
 metadata and never searches personal notes, conversations or project contents.
 The embedded shortcut message is accepted only from the known research iframe
 and the same origin. Other open dialogs keep their keyboard interaction.
 
-Validation for this release:
+Historical validation for the October 2026 navigation release (the December
+public-analysis policy supersedes its admin-gating observations):
 
 - Main and reading production builds; `npm run check:navigation` and
   `npm run check:paper-view` passed. The preservation check covers 29 original

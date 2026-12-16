@@ -4,15 +4,15 @@ Google Scholar author-email monitoring, durable deduplication, direct PAS ingest
 and a native Slack App. The 2026-10-14 switch disables OpenAlex polling. Microsoft
 365 application authorization and a real publication email are still required
 before enabling the 15-minute mailbox schedule. See
-[Microsoft 365 setup and acceptance](SCHOLAR_MICROSOFT365.zh.md).
-The [reliability runbook](SCHOLAR_RELIABILITY.zh.md) covers durable per-email
+[Microsoft 365 setup and acceptance](SCHOLAR_MICROSOFT365.md).
+The [reliability runbook](SCHOLAR_RELIABILITY.md) covers durable per-email
 capture, quarantine/replay, historical-notification boundaries, author coverage,
 separate processing/delivery health, and AWS storage retention.
 Members of the installed workspace subscribe by opening
 AC Papers or running `/papers start`; each receives their own private messages.
-Read [MULTIUSER.zh.md](MULTIUSER.zh.md) for colleague onboarding and personal delivery,
-and [FRESHNESS.zh.md](FRESHNESS.zh.md) for backfill, alerts and mailbox setup.
-`REVIEW_RESULT.zh.md` records the initial pilot.
+Read [MULTIUSER.md](MULTIUSER.md) for colleague onboarding and personal delivery,
+and [SCHOLAR_RELIABILITY.md](SCHOLAR_RELIABILITY.md) for alerts and recovery.
+Historical pilot evidence remains in `review-evidence/production-verification.json`.
 
 ## Original OpenAlex pilot (historical; polling disabled)
 
@@ -125,7 +125,7 @@ with a shared budget of 200 new cards and a rotating recipient cursor. Excess
 cards remain queued for subsequent four-hour runs. Weekly recaps have separate
 receipts and are outside the new-card budget. New subscribers receive discoveries
 from their enrollment time; resuming a paused subscription retains its backlog.
-See [MULTIUSER.zh.md](MULTIUSER.zh.md) for recipient-specific recovery. The original
+See [MULTIUSER.md](MULTIUSER.md) for recipient-specific recovery. The original
 `immediate_weekly` mode remains available for single-recipient standalone use.
 The legacy weekly-only mode remains available; its uncertain parent uses:
 
@@ -247,7 +247,7 @@ paper inclusion, PAS classification and full-text acquisition remain unchanged.
 All eight advisory workflows are now integrated: author identity, publication
 versions, reading priority, analysis routing, question routing, answer evidence,
 human review priority, and graph-relation evidence. See the
-[eight-workflow guide](JEV_ALL.zh.md) and [first-phase evaluation guide](JEV_PHASE1.zh.md).
+[eight-workflow and evaluation guide](JEV_ALL.md).
 
 No key is required for normal monitoring. Configure one later from a terminal at
 the repository root; the key is entered invisibly, never as a command argument:

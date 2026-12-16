@@ -31,6 +31,7 @@ dist/
 /docs/*
 !/docs/aws-console-setup.md
 !/docs/aws-deployment.md
+!/docs/HANDOVER.md
 
 # All root-level markdown files (developer notes — not for GitHub)
 /*.md
@@ -71,14 +72,14 @@ skills-lock.json
 
 # Isolated PAS private-reading build
 /frontend/dist-reading/
-!/docs/p0-access-control.zh.md
+!/docs/p0-access-control.md
 
-!/docs/p1-research-workspace.zh.md
-!/docs/p2-research-exploration.zh.md
+!/docs/p1-research-workspace.md
+!/docs/p2-research-exploration.md
 
 # Reproducible cloud development; local preview data never belongs in Git.
 /.local/
 !/AGENTS.md
-!/docs/cloud-development.zh.md
+!/docs/cloud-development.md
 *.db-wal
 *.db-shm

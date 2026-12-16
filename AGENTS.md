@@ -1,7 +1,7 @@
 # Default Development Environment
 
 Use GitHub Codespaces for PAS builds, tests, dependency installation, and runtime
-debugging. Read `docs/cloud-development.zh.md` for the workspace and commands.
+debugging. Read `docs/cloud-development.md` for the workspace and commands.
 The repository is `SissiFeng/paper-attribution-hub`; discover and reuse its existing
 Codespace with `gh codespace list` before considering a new instance.
 

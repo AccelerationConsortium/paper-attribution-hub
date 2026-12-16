@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Zotero Tier 1 缺失全文子集的 University of Toronto 与其他机构参与比例，只使用 metadata affiliation。"
+      content="University of Toronto participation versus other institutions in the Zotero Tier 1 missing-full-text subset, using affiliation metadata only."
     />
-    <title>Tier 1 缺失全文子集 · UofT 机构比例</title>
+    <title>Tier 1 missing-full-text subset · UofT institutional participation</title>
     <style>
       :root {
         color-scheme: light;
@@ -1048,10 +1048,10 @@
     </style>
   </head>
   <body>
-    <a class="skip-link" href="#main-content">跳到主要内容</a>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
 
     <div class="page-shell">
-      <header class="topline" aria-label="报告信息">
+      <header class="topline" aria-label="Report information">
         <div class="brand">
           <span class="brand-mark" aria-hidden="true"></span>
           Paper Attribution System
@@ -1063,28 +1063,28 @@
         <section class="hero" aria-labelledby="page-title">
           <div>
             <p class="eyebrow">Zotero Tier 1 · missing-fulltext subset</p>
-            <h1 id="page-title">UofT 与其他机构的<span class="accent">参与比例</span></h1>
+            <h1 id="page-title">UofT and other institutions: <span class="accent">participation share</span></h1>
             <p class="hero-copy">
-              以 <strong>lack_pdfs_missing.csv</strong> 定义子集，仅通过 DOI
-              连接 affiliation metadata；没有下载、解析或推断任何论文全文。
+              The subset is defined by <strong>lack_pdfs_missing.csv</strong> and joined by DOI
+              to affiliation metadata. No paper full text was downloaded, parsed or inferred.
             </p>
           </div>
-          <div class="hero-result" aria-label="核心比例结果">
-            <div class="label" id="hero-rule-label">任一作者属于 UofT</div>
+          <div class="hero-result" aria-label="Key participation result">
+            <div class="label" id="hero-rule-label">Any author affiliated with UofT</div>
             <div class="ratio"><span id="hero-uoft">6</span> : <span id="hero-other" style="color: inherit">260</span></div>
             <p id="hero-ratio-copy">UofT-assigned : non-UofT-assigned · approximately 1 : 43.3</p>
           </div>
         </section>
 
-        <aside class="scope-alert" aria-label="分析范围提醒">
+        <aside class="scope-alert" aria-label="Scope notice">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M12 9v4m0 4h.01M10.3 3.7 2.2 17.8A2 2 0 0 0 3.9 21h16.2a2 2 0 0 0 1.7-3.2L13.7 3.7a2 2 0 0 0-3.4 0Z" />
           </svg>
           <div>
-            <strong>这是缺失全文 CSV 的当前快照，不是完整 Tier 1 总体。</strong>
+            <strong>This is a snapshot of the missing-full-text CSV, not the complete Tier 1 corpus.</strong>
             <p>
-              文件实际包含 285 行，按 DOI/标题去重后为 272 篇；因此本页不能外推为
-              “全部 855/885 篇”的机构分布。284 行标记为 no oa，1 行为 Unpaywall HTTP 404。
+              The file contains 285 rows and 272 DOI/title-deduplicated papers. Do not extrapolate this page to
+              the institutional distribution of all 855/885 papers. Of the rows, 284 are marked no oa and one Unpaywall HTTP 404.
             </p>
           </div>
         </aside>
@@ -1093,63 +1093,63 @@
           <div class="definition-layout">
             <div>
               <p class="section-kicker">Interactive definition</p>
-              <h2 id="definition-title">怎样才算“归属于 UofT”？</h2>
+              <h2 id="definition-title">What counts as UofT-assigned?</h2>
               <p class="section-intro">
-                选择一个论文级归属规则，页面会立即重算比例和逐篇结论。作者顺序来自 Scopus metadata；默认以缺失数据不改变结论为前提，无法确定时保留 unknown。
+                Choose a paper-level attribution rule to recalculate shares and paper decisions. Author order comes from Scopus metadata. By default, missing data must not change a decision; otherwise retain unknown.
               </p>
 
               <fieldset style="border:0; margin:0; padding:0">
-                <legend class="field-label">选择归属规则</legend>
+                <legend class="field-label">Choose an attribution rule</legend>
                 <div class="rule-grid">
                   <label class="rule-option">
                     <input type="radio" name="rule" value="any" checked />
-                    <span><strong>任一作者</strong><small>至少一名作者 affiliation 属于 UofT。</small></span>
+                    <span><strong>Any author</strong><small>At least one author has a UofT affiliation.</small></span>
                   </label>
                   <label class="rule-option">
                     <input type="radio" name="rule" value="first" />
-                    <span><strong>第一作者</strong><small>只看作者列表第 1 位的 affiliation。</small></span>
+                    <span><strong>First author</strong><small>Use only the first author affiliation.</small></span>
                   </label>
                   <label class="rule-option">
                     <input type="radio" name="rule" value="last" />
-                    <span><strong>最后作者</strong><small>只看最后一位作者；不等同于通讯作者。</small></span>
+                    <span><strong>Last author</strong><small>Use only the last author, who is not necessarily the corresponding author.</small></span>
                   </label>
                   <label class="rule-option">
                     <input type="radio" name="rule" value="first_n_any" />
-                    <span><strong>前 N 作者任一</strong><small>前 N 位中至少一名属于 UofT。</small></span>
+                    <span><strong>Any of first N authors</strong><small>At least one of the first N authors is affiliated with UofT.</small></span>
                   </label>
                   <label class="rule-option">
                     <input type="radio" name="rule" value="first_n_majority" />
-                    <span><strong>前 N 作者多数</strong><small>前 N 位中超过一半属于 UofT。</small></span>
+                    <span><strong>Majority of first N authors</strong><small>More than half of the first N authors are affiliated with UofT.</small></span>
                   </label>
                   <label class="rule-option">
                     <input type="radio" name="rule" value="first_n_threshold" />
-                    <span><strong>前 N 作者至少 K 人</strong><small>自定义作者窗口与最低 UofT 人数。</small></span>
+                    <span><strong>At least K of first N authors</strong><small>Choose the author window and minimum UofT count.</small></span>
                   </label>
                   <label class="rule-option">
                     <input type="radio" name="rule" value="first_n_all" />
-                    <span><strong>前 N 作者全部</strong><small>前 N 位作者必须全部属于 UofT。</small></span>
+                    <span><strong>All first N authors</strong><small>All of the first N authors must be affiliated with UofT.</small></span>
                   </label>
-                  <label class="rule-option" title="当前 metadata 没有通讯作者标记">
+                  <label class="rule-option" title="The metadata has no corresponding-author marker">
                     <input type="radio" name="rule" value="corresponding" disabled />
-                    <span><strong>通讯作者（不可用）</strong><small>源数据没有 corresponding-author 字段，不能用最后作者代替。</small></span>
+                    <span><strong>Corresponding author (unavailable)</strong><small>The source lacks a corresponding-author field; do not substitute the last author.</small></span>
                   </label>
                 </div>
               </fieldset>
 
               <div class="parameter-panel">
                 <label>
-                  <span class="field-label">作者窗口 N <span>2–10</span></span>
+                  <span class="field-label">Author window N <span>2–10</span></span>
                   <input id="author-window" type="number" min="2" max="10" step="1" value="5" disabled />
                 </label>
                 <label>
-                  <span class="field-label">最低人数 K <span>仅自定义规则</span></span>
+                  <span class="field-label">Minimum count K <span>Custom rule only</span></span>
                   <input id="author-threshold" type="number" min="1" max="5" step="1" value="3" disabled />
                 </label>
                 <label class="policy-control">
-                  <span class="field-label">缺失 affiliation 的处理</span>
+                  <span class="field-label">Missing-affiliation policy</span>
                   <select id="missing-policy">
-                    <option value="strict" selected>严格三态：可能改变结论时标为 unknown</option>
-                    <option value="available">探索模式：只在已有 affiliation 的作者中计算</option>
+                    <option value="strict" selected>Strict three-state: unknown if missing data could change the decision</option>
+                    <option value="available">Exploratory: use only authors with available affiliations</option>
                   </select>
                 </label>
               </div>
@@ -1157,8 +1157,8 @@
 
             <aside class="live-definition" aria-live="polite" aria-atomic="true">
               <div class="label">Current rule</div>
-              <h3 id="current-rule-name">任一作者属于 UofT</h3>
-              <p id="current-rule-explanation">论文只要存在至少一名 UofT 作者，就归属于 UofT。</p>
+              <h3 id="current-rule-name">Any author affiliated with UofT</h3>
+              <p id="current-rule-explanation">Assign a paper to UofT if at least one author is affiliated with UofT.</p>
               <code class="formula" id="current-formula">UofT ⇔ count(UofT authors) ≥ 1</code>
             </aside>
           </div>
@@ -1166,12 +1166,12 @@
 
         <section class="card summary-card" aria-labelledby="summary-title">
           <p class="section-kicker">Result</p>
-          <h2 id="summary-title">当前规则将 6 篇归属于 UofT</h2>
+          <h2 id="summary-title">The current rule assigns 6 papers to UofT</h2>
           <p class="section-intro" id="summary-copy">
-            分母为 272 篇去重论文。可判定的 266 篇中，UofT-assigned 占 2.3%；6 篇保持为 unknown，没有被并入其他机构。
+            The denominator is 272 deduplicated papers. UofT-assigned papers are 2.3% of the 266 decidable papers; six remain unknown rather than being counted as other institutions.
           </p>
 
-          <div class="metrics" aria-label="统计摘要">
+          <div class="metrics" aria-label="Summary statistics">
             <div class="metric primary">
               <span class="value" id="metric-uoft">6</span>
               <span class="name">UofT-assigned</span>
@@ -1180,12 +1180,12 @@
             <div class="metric">
               <span class="value" id="metric-other">260</span>
               <span class="name">Non-UofT-assigned</span>
-              <span class="detail">按当前规则判定为非 UofT</span>
+              <span class="detail">Non-UofT under the current rule</span>
             </div>
             <div class="metric">
               <span class="value" id="metric-unknown">6</span>
-              <span class="name">Affiliation 未知</span>
-              <span class="detail">4 未匹配 · 2 匹配后仍缺失</span>
+              <span class="name">Unknown affiliation</span>
+              <span class="detail">4 unmatched · 2 matched with missing affiliations</span>
             </div>
             <div class="metric">
               <span class="value" id="metric-decision-rate">97.8%</span>
@@ -1196,14 +1196,14 @@
 
           <figure class="proportion-figure" aria-labelledby="proportion-title">
             <div class="proportion-head">
-              <h3 id="proportion-title">全部去重论文的比例</h3>
+              <h3 id="proportion-title">Share of all deduplicated papers</h3>
               <p>Unit: distinct papers · n = 272</p>
             </div>
             <div
               class="stacked-bar"
               role="img"
               id="result-bar"
-              aria-label="272 篇论文中，按当前规则归属于 UofT 6 篇，非 UofT 260 篇，无法判定 6 篇。"
+              aria-label="Of 272 papers, the current rule assigns 6 to UofT, 260 to non-UofT and 6 to unknown."
             >
               <span class="segment uoft" title="UofT: 6"></span>
               <span class="segment other" title="Other institutions: 260"></span>
@@ -1221,25 +1221,25 @@
               </div>
             </div>
             <figcaption>
-              这是用户选择的论文级 attribution rule，不改变原始作者 affiliation，也不证明机构拥有论文或作者级合作关系。
+              This user-selected paper-level attribution rule neither changes source affiliations nor establishes institutional ownership or author-level collaboration.
             </figcaption>
           </figure>
 
-          <div class="preset-comparison" aria-label="常用规则对比">
-            <div class="preset"><strong>6</strong><span>任一作者</span></div>
-            <div class="preset"><strong>4</strong><span>第一作者</span></div>
-            <div class="preset"><strong>3</strong><span>最后作者</span></div>
-            <div class="preset"><strong>4</strong><span>前 5 多数</span></div>
-            <div class="preset"><strong>2</strong><span>前 5 全部</span></div>
+          <div class="preset-comparison" aria-label="Common-rule comparison">
+            <div class="preset"><strong>6</strong><span>Any author</span></div>
+            <div class="preset"><strong>4</strong><span>First author</span></div>
+            <div class="preset"><strong>3</strong><span>Last author</span></div>
+            <div class="preset"><strong>4</strong><span>Majority of first 5</span></div>
+            <div class="preset"><strong>2</strong><span>All first 5</span></div>
           </div>
         </section>
 
         <div class="content-grid">
           <section class="card content-card" aria-labelledby="evidence-title">
             <p class="section-kicker">Evidence records</p>
-            <h2 id="evidence-title"><span id="evidence-count">6</span> 篇候选记录的动态判定</h2>
+            <h2 id="evidence-title"><span id="evidence-count">6</span> candidate records: dynamic decisions</h2>
             <p class="section-intro">
-              这 6 篇至少有一名 UofT 作者。切换规则后，每篇的归属标签和参与计算的作者位置都会更新。
+              These six papers have at least one UofT author. Changing the rule updates each assignment and the author positions used.
             </p>
             <ol class="evidence-list" id="evidence-list">
               <li class="evidence-item">
@@ -1313,31 +1313,31 @@
 
           <aside class="card content-card" aria-labelledby="method-title">
             <p class="section-kicker">Method</p>
-            <h2 id="method-title">Metadata-only 计算链</h2>
+            <h2 id="method-title">Metadata-only processing chain</h2>
             <ol class="method-list">
               <li>
-                <strong>固定子集</strong>
-                读取 lack_pdfs_missing.csv 的 285 行，不访问 PDF。
+                <strong>Fixed subset</strong>
+                Read 285 rows from lack_pdfs_missing.csv without accessing PDFs.
               </li>
               <li>
-                <strong>论文级去重</strong>
-                DOI 优先、规范化标题兜底，得到 272 篇；移除 13 条重复行。
+                <strong>Paper deduplication</strong>
+                Prefer DOI, fall back to normalized titles: 272 papers after removing 13 duplicate rows.
               </li>
               <li>
-                <strong>精确 metadata 连接</strong>
-                268 篇通过 DOI 命中 Tier 1 Scopus metadata；没有使用模糊标题命中。
+                <strong>Exact metadata join</strong>
+                268 papers matched Tier 1 Scopus metadata by DOI; no fuzzy title matches were used.
               </li>
               <li>
-                <strong>机构判定</strong>
-                只检查 author affiliation；UofT 别名包括 University of Toronto、Univ Toronto、UofT 和 U of T。Other 仅指有机构数据且没有 UofT 的论文。
+                <strong>Institution assignment</strong>
+                Use author affiliations only. UofT aliases include University of Toronto, Univ Toronto, UofT and U of T. Other means papers with affiliation data and no UofT assignment.
               </li>
               <li>
-                <strong>保留 unknown</strong>
-                未匹配或 affiliation 为空的 6 篇单列，不归入 other。
+                <strong>Preserve unknown</strong>
+                Keep the six unmatched/missing-affiliation papers separate from other.
               </li>
             </ol>
 
-            <div aria-label="审计计数">
+            <div aria-label="Audit counts">
               <div class="audit-stat"><span>CSV raw rows</span><strong>285</strong></div>
               <div class="audit-stat"><span>Distinct papers</span><strong>272</strong></div>
               <div class="audit-stat"><span>DOI matches</span><strong>268</strong></div>
@@ -1350,10 +1350,10 @@
 
         <section class="card content-card unknown-section" aria-labelledby="unknown-title">
           <p class="section-kicker">Review required</p>
-          <h2 id="unknown-title">6 篇 affiliation unknown</h2>
+          <h2 id="unknown-title">6 papers with unknown affiliations</h2>
           <p class="section-intro">
-            这些记录不影响已覆盖论文中的 UofT : other 比例，但会影响全子集分母；补齐 metadata
-            后应重新生成本页。
+            These records do not change the UofT:other ratio among covered papers but do affect the full-subset denominator. After enriching metadata,
+            regenerate this page.
           </p>
           <ul class="unknown-list">
             <li class="unknown-item">
@@ -1387,12 +1387,12 @@
           <div class="audit-footer-grid">
             <div>
               <p class="section-kicker">Provenance</p>
-              <h2 id="audit-title">可复核的数据快照</h2>
+              <h2 id="audit-title">Auditable data snapshot</h2>
               <p class="section-intro">
-                本页数值来自两个本地 CSV 的确定性连接。文件哈希用于确认后续看到的源数据是否仍是同一版本。
+                Values come from a deterministic join of two local CSV files. File hashes identify whether later source data is the same version.
               </p>
               <details>
-                <summary>显示源文件与 SHA-256</summary>
+                <summary>Show source files and SHA-256</summary>
                 <ul class="hash-list">
                   <li>
                     <span>Scope · lack_pdfs_missing.csv</span>
@@ -1407,18 +1407,18 @@
             </div>
             <div>
               <p class="section-kicker">Export</p>
-              <h2>下载审计记录</h2>
+              <h2>Download audit records</h2>
               <p class="section-intro">
-                CSV 包含本页 6 篇 UofT 命中与 6 篇 unknown，便于在 Zotero 或表格中逐条核对。
+                The CSV includes the six UofT matches and six unknown papers for checking in Zotero or a spreadsheet.
               </p>
               <button class="action" type="button" id="download-audit">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14" />
                 </svg>
-                下载 audit CSV
+                Download audit CSV
               </button>
               <p class="action-note" id="download-status" role="status" aria-live="polite">
-                文件仅在浏览器本地生成，不上传数据。
+                Generated locally in your browser; no data is uploaded.
               </p>
             </div>
           </div>
@@ -1534,20 +1534,20 @@
 
       function ruleDefinition() {
         const definitions = {
-          any: ["任一作者属于 UofT", "论文只要存在至少一名 UofT 作者，就归属于 UofT。", "UofT ⇔ count(UofT authors) ≥ 1"],
-          first: ["第一作者属于 UofT", "只读取作者列表第 1 位的 affiliation。", "UofT ⇔ author[1] = UofT"],
-          last: ["最后作者属于 UofT", "只读取作者列表最后一位；最后作者不能视为通讯作者。", "UofT ⇔ author[last] = UofT"],
-          first_n_any: [`前 ${state.n} 作者中任一属于 UofT`, `读取前 ${state.n} 位作者；论文作者少于 ${state.n} 人时使用全部已有作者。`, `UofT ⇔ count(UofT in first ${state.n}) ≥ 1`],
-          first_n_majority: [`前 ${state.n} 作者中多数属于 UofT`, `前 ${state.n} 位中必须有超过一半属于 UofT；短作者列表按实际人数计算。`, `UofT ⇔ count(UofT in first ${state.n}) > selected / 2`],
-          first_n_threshold: [`前 ${state.n} 作者中至少 ${state.k} 人属于 UofT`, `在前 ${state.n} 位作者中应用自定义最低人数 ${state.k}。`, `UofT ⇔ count(UofT in first ${state.n}) ≥ ${state.k}`],
-          first_n_all: [`前 ${state.n} 作者全部属于 UofT`, `前 ${state.n} 位作者必须全部属于 UofT；短作者列表按实际人数计算。`, `UofT ⇔ count(UofT) = selected authors`]
+          any: ["Any author affiliated with UofT", "Assign a paper to UofT if at least one author is affiliated with UofT.", "UofT ⇔ count(UofT authors) ≥ 1"],
+          first: ["First author affiliated with UofT", "Use only the first author affiliation.", "UofT ⇔ author[1] = UofT"],
+          last: ["Last author affiliated with UofT", "Use only the last author; do not equate last and corresponding authors.", "UofT ⇔ author[last] = UofT"],
+          first_n_any: [`Any of the first ${state.n} authors affiliated with UofT`, `Use the first ${state.n} authors, or all authors if fewer than ${state.n}.`, `UofT ⇔ count(UofT in first ${state.n}) ≥ 1`],
+          first_n_majority: [`Majority of the first ${state.n} authors affiliated with UofT`, `More than half of the first ${state.n} authors must be UofT-affiliated; use the actual count for shorter lists.`, `UofT ⇔ count(UofT in first ${state.n}) > selected / 2`],
+          first_n_threshold: [`At least ${state.k} of the first ${state.n} authors affiliated with UofT`, `Apply a minimum of ${state.k} UofT authors in the first ${state.n} positions.`, `UofT ⇔ count(UofT in first ${state.n}) ≥ ${state.k}`],
+          first_n_all: [`All first ${state.n} authors affiliated with UofT`, `All first ${state.n} authors must be UofT-affiliated; use the actual count for shorter lists.`, `UofT ⇔ count(UofT) = selected authors`]
         };
         return definitions[state.rule];
       }
 
       function ruleReason(result) {
-        const scope = state.rule === "first" ? "第一作者" : state.rule === "last" ? "最后作者" : state.rule === "any" ? "全部作者" : `前 ${state.n} 作者`;
-        return `${scope}：UofT ${result.yes} · other ${result.no} · missing ${result.missing}；阈值 ${result.threshold}`;
+        const scope = state.rule === "first" ? "First author" : state.rule === "last" ? "Last author" : state.rule === "any" ? "All authors" : `First ${state.n} authors`;
+        return `${scope}: UofT ${result.yes} · other ${result.no} · missing ${result.missing}; threshold ${result.threshold}`;
       }
 
       function formatPercent(value, denominator = TOTAL_PAPERS) {
@@ -1580,7 +1580,7 @@
                   <a href="https://doi.org/${encodeURIComponent(paper.doi)}">${escapeHtml(paper.doi)}</a>
                   <span>${escapeHtml(ruleReason(result))}</span>
                 </div>
-                <div class="author-strip" aria-label="作者顺序；粉色为 UofT，内描边表示当前规则选中的作者">${chips}</div>
+                <div class="author-strip" aria-label="Author order; pink marks UofT and inset borders mark authors selected by the current rule">${chips}</div>
               </div>
             </li>`;
         }).join("");
@@ -1623,15 +1623,15 @@
         }
 
         document.querySelector("#current-rule-name").textContent = definition[0];
-        document.querySelector("#current-rule-explanation").textContent = `${definition[1]} ${state.policy === "strict" ? "当前使用严格三态。" : "当前只按已有 affiliation 探索计算。"}`;
+        document.querySelector("#current-rule-explanation").textContent = `${definition[1]} ${state.policy === "strict" ? "Strict three-state policy is active." : "Exploratory calculation uses available affiliations only."}`;
         document.querySelector("#current-formula").textContent = definition[2];
         document.querySelector("#hero-rule-label").textContent = definition[0];
         document.querySelector("#hero-uoft").textContent = counts.uoft;
         document.querySelector("#hero-other").textContent = counts.other;
         document.querySelector("#hero-ratio-copy").textContent = `UofT-assigned : non-UofT-assigned · approximately 1 : ${ratio}`;
 
-        document.querySelector("#summary-title").textContent = `当前规则将 ${counts.uoft} 篇归属于 UofT`;
-        document.querySelector("#summary-copy").textContent = `分母为 ${TOTAL_PAPERS} 篇去重论文。可判定的 ${decided} 篇中，UofT-assigned 占 ${formatPercent(counts.uoft, decided)}；${counts.unknown} 篇保持为 unknown，没有被并入其他机构。`;
+        document.querySelector("#summary-title").textContent = `The current rule assigns ${counts.uoft} papers to UofT`;
+        document.querySelector("#summary-copy").textContent = `The denominator is ${TOTAL_PAPERS} deduplicated papers. UofT-assigned papers are ${formatPercent(counts.uoft, decided)} of ${decided} decidable papers; ${counts.unknown} remain unknown, not counted as other institutions.`;
         document.querySelector("#metric-uoft").textContent = counts.uoft;
         document.querySelector("#metric-other").textContent = counts.other;
         document.querySelector("#metric-unknown").textContent = counts.unknown;
@@ -1646,7 +1646,7 @@
         bar.style.setProperty("--uoft-count", `${counts.uoft}fr`);
         bar.style.setProperty("--other-count", `${counts.other}fr`);
         bar.style.setProperty("--unknown-count", `${counts.unknown}fr`);
-        bar.setAttribute("aria-label", `${TOTAL_PAPERS} 篇论文中，按当前规则归属于 UofT ${counts.uoft} 篇，非 UofT ${counts.other} 篇，无法判定 ${counts.unknown} 篇。`);
+        bar.setAttribute("aria-label", `Of ${TOTAL_PAPERS} papers, the current rule assigns ${counts.uoft} to UofT, ${counts.other} to non-UofT and ${counts.unknown} to unknown.`);
 
         renderEvidence(results);
         updateUrl();
@@ -1710,7 +1710,7 @@
         link.click();
         link.remove();
         URL.revokeObjectURL(url);
-        downloadStatus.textContent = `当前规则的 Audit CSV 已生成，共 ${rows.length - 1} 条记录。`;
+        downloadStatus.textContent = `Audit CSV generated for the current rule with ${rows.length - 1} records.`;
       });
 
       loadStateFromUrl();
