@@ -16,8 +16,8 @@ const chatService = readFileSync("../backend/app/services/chat_service.py", "utf
 const sqlService = readFileSync("../backend/app/services/nl_to_sql_service.py", "utf8");
 
 assert.equal(main.includes('import { GlobalChat }'), true);
-assert.equal(main.indexOf("</Routes>") < main.indexOf("<AdminChat />"), true);
-assert.equal(main.includes("user?.role==='admin' ? <GlobalChat/> : null"), true);
+assert.equal(main.indexOf("</Routes>") < main.indexOf("<AccountChat />"), true);
+assert.equal(main.includes("return user ? <GlobalChat/> : null"), true);
 assert.equal(chat.includes("useLocation"), true);
 assert.equal(chat.includes("sessionStorage"), true);
 assert.equal(chat.includes("AbortController"), true);

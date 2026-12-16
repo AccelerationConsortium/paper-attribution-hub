@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI, Depends
-from app.services.institution_access import require_institution_admin
+from fastapi import FastAPI
 
 from app import __version__
 from app.api import institution_authorship
@@ -11,7 +10,6 @@ from app.api import institution_authorship
 
 app = FastAPI(
     title="Institution Comparison API",
-    dependencies=[Depends(require_institution_admin)],
     docs_url=None, redoc_url=None, openapi_url=None,
     version=__version__,
     description=(

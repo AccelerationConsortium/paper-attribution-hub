@@ -7,7 +7,8 @@ const {navigationItems,navigationActive,findNavigation,navigationShortcut}=outpu
 const member=navigationItems(false),admin=navigationItems(true);
 assert.equal(new Set(admin.map(i=>i.to)).size,admin.length);
 assert.ok(!member.some(i=>i.label==='Manage access'));
-assert.ok(member.some(i=>i.to==='/institution-comparison'&&i.access==='admin'));
+assert.ok(member.filter(i=>i.to!=='/research').every(i=>i.access==='public'));
+assert.ok(member.some(i=>i.to==='/institution-comparison'&&i.access==='public'));
 assert.deepEqual(findNavigation(member,'机构').map(i=>i.to),['/institution-comparison']);
 assert.deepEqual(findNavigation(member,'INSTITUTION').map(i=>i.to),['/institution-comparison']);
 assert.deepEqual(findNavigation(member,'project method').map(i=>i.to),['/research']);

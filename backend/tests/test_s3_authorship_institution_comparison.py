@@ -296,8 +296,6 @@ def test_api_reads_snapshot_and_rejects_fulltext_filter(monkeypatch) -> None:
         def load(self):
             return _snapshot()
 
-    from app.services.institution_access import require_institution_admin
-    monkeypatch.setitem(app.dependency_overrides, require_institution_admin, lambda: None)
     app.dependency_overrides[get_snapshot_store] = Store
     try:
         client = TestClient(app)
@@ -363,8 +361,6 @@ def test_api_selects_corpus_and_exports_corpus_specific_filename(monkeypatch) ->
     def selected_store(corpus: str = "tier1"):
         return Store(corpus)
 
-    from app.services.institution_access import require_institution_admin
-    monkeypatch.setitem(app.dependency_overrides, require_institution_admin, lambda: None)
     app.dependency_overrides[get_snapshot_store] = selected_store
     try:
         client = TestClient(app)

@@ -10,10 +10,10 @@ from app.models.access import AdminGrant, AccessAudit
 from app.models.reading import Reader, ReaderSession
 from app.services.access_control import require_admin, identity, lock_workspace, audit
 
-router = APIRouter(prefix='/access', tags=['access'], dependencies=[Depends(require_admin)])
+router = APIRouter(prefix='/access', tags=['access'])
 
 
-@router.get('/check-admin')
+@router.get('/check-admin', dependencies=[Depends(require_admin)])
 def check_admin():
     return {'authorized': True}
 

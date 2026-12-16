@@ -1,7 +1,4 @@
-import re
 import json
-import secrets
-import urllib.error
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -18,21 +15,44 @@ def roles(clients, session):
     return clients
 
 
-def test_default_deny_and_safe_paper_routes(roles):
+def test_public_analysis_and_private_account_routes(roles):
     from app.main import app
     admin, member, _ = roles
     anon = TestClient(app)
-    for path in ['/access/check-admin','/access/members','/access/audit','/analytics/summary', '/papers',
-                 '/papers/export.csv', '/retrieve/hybrid', '/access/files/data/private.json']:
+    for path in ['/access/check-admin','/access/members','/access/audit']:
         assert anon.get(path).status_code in (401,404,405), path
         if member.get(path).status_code not in (404,405):
             assert member.get(path).status_code == 403, path
+    for path in ['/analytics/overview', '/papers', '/papers/export.csv']:
+        assert anon.get(path).status_code == 200, path
+        assert member.get(path).status_code == 200, path
+    for path in ['/reading/papers', '/chat/sessions', '/research/projects']:
+        assert anon.get(path).status_code == 401, path
     assert admin.get('/access/check-admin').status_code == 200
     assert member.get('/auth/me').json()['role'] == 'member'
     assert admin.get('/auth/me').json()['role'] == 'admin'
     assert member.get('/reading/papers/P1').status_code == 200
     assert member.get('/reading/papers/P1').headers['cache-control'] == 'no-store'
     assert anon.get('/openapi.json').status_code == 404
+
+
+def test_legacy_analysis_files_are_public(roles, monkeypatch):
+    import io
+    from app.main import app
+    from app.api import access
+
+    class S3:
+        def get_object(self, *, Bucket, Key):
+            assert Bucket == 'analysis-assets'
+            assert Key == 'protected-legacy/report.html'
+            return {'Body': io.BytesIO(b'<h1>Public report</h1>'),
+                    'ContentLength': 22, 'ContentType': 'text/html'}
+
+    monkeypatch.setenv('PAS_ADMIN_ASSETS_BUCKET', 'analysis-assets')
+    monkeypatch.setattr(access.boto3, 'client', lambda service: S3())
+    response = TestClient(app).get('/access/files/report.html')
+    assert response.status_code == 200
+    assert response.text == '<h1>Public report</h1>'
 
 
 def test_grant_revoke_disable_audit_last_admin(roles, session):
@@ -111,23 +131,19 @@ def test_member_chat_never_calls_internal_tools(roles, session, monkeypatch):
     assert response.json()['assistant_message']['sources']==[]
 
 
-def test_institution_authority_fails_closed(monkeypatch):
+def test_institution_analysis_is_public(monkeypatch):
     from app.institution_main import app
-    from app.services import institution_access as auth
-    client=TestClient(app,base_url='https://pas.test')
-    assert client.get('/health').status_code == 200
-    for path in ['/institution-authorship/options','/api/institution-authorship/options']:
-        assert client.get(path).status_code == 401
-    client.cookies.set('__Host-pas-reader',secrets.token_urlsafe(32))
-    monkeypatch.setenv('PAS_AUTHORITY_URL','https://authority.test')
-    class Opener:
-        def open(self,request,timeout):
-            assert request.full_url=='https://authority.test/api/access/check-admin'
-            raise urllib.error.HTTPError(request.full_url,403,'Forbidden',{},None)
-    monkeypatch.setattr(auth.urllib.request,'build_opener',lambda *a:Opener())
-    assert client.get('/institution-authorship/options').status_code==403
-    monkeypatch.delenv('PAS_AUTHORITY_URL')
-    assert client.get('/institution-authorship/options').status_code==503
+    from app.services.s3_authorship_institution_comparison import get_snapshot_store
+    from tests.test_s3_authorship_institution_comparison import _snapshot
+
+    class Store:
+        def load(self, **kwargs):
+            return _snapshot()
+
+    monkeypatch.setitem(app.dependency_overrides, get_snapshot_store, Store)
+    client = TestClient(app)
+    for path in ['/institution-authorship/options', '/api/institution-authorship/options']:
+        assert client.get(path).status_code == 200
 
 
 @pytest.mark.parametrize('suffix', ['/messages', '/messages/stream'])
@@ -153,20 +169,12 @@ def test_reader_revocation_is_rechecked_after_answer_generation(roles, session, 
     assert list(session.scalars(select(ChatMessage).where(ChatMessage.session_id==cid)))==[]
 
 
-def test_new_routes_default_to_admin_and_service_keys_are_not_general_login(roles):
+def test_private_routes_and_account_management_still_require_identity(roles):
     from app.main import app
     from app.services.access_control import MEMBER
     a,b,_=roles
     assert {route.path for route in app.routes if hasattr(route, 'path')}.issuperset({p for _,p in MEMBER})
     assert b.get('/access/check-admin',headers={'X-API-Key':'anything','X-Jev-Key':'anything','X-User-ID':'Alice'}).status_code==403
-    # Every current institution data route uses central authorization, including aliases.
-    from app.institution_main import app as institution
-    anon=TestClient(institution)
-    for route in institution.routes:
-        if not hasattr(route,'path') or route.path=='/health' or 'GET' not in route.methods:
-            continue
-        path=re.sub(r'\{[^}]+\}', 'CA', route.path)
-        assert anon.get(path).status_code==401,route.path
 
 
 def test_concurrent_self_revocations_keep_one_administrator(roles, session):

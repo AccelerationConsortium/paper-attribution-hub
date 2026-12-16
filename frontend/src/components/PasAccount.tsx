@@ -42,17 +42,16 @@ export function PasAccount({children}: {children: ReactNode}) {
     {children}
     {show && <div className="pas-login-backdrop"><section className="pas-login-dialog" role="dialog" aria-modal="true" aria-labelledby="pas-signin-title">
       <button className="pas-close" aria-label="Close sign in" onClick={()=>setShow(false)}>×</button>
-      <h2 id="pas-signin-title">Sign in to your PAS workspace</h2><p>You will return to this page after signing in. Your account determines access to administration and private research tools.</p>
+      <h2 id="pas-signin-title">Sign in to your PAS workspace</h2><p>You will return to this page after signing in. Sign in to keep your notes, conversations and research projects private.</p>
       {pair ? <><ol><li>Copy the command below.</li><li>Send it in your <strong>AC Papers private chat</strong> in Slack.</li><li>Return to this tab. PAS will finish signing you in automatically.</li></ol><code>{pair.command}</code><div className="pas-paper-actions"><button onClick={()=>navigator.clipboard.writeText(pair.command).catch(()=>setError('Select and copy the command above.'))}>Copy command</button><a href={pair.slack_url} target="_blank" rel="noreferrer">Open AC Papers in Slack ↗</a></div><p role="status">Waiting for Slack confirmation… The code expires in five minutes.</p><small>Opening Slack alone does not confirm your identity. Send the command to the bot.</small></> : <button onClick={connect} disabled={busy}>{busy?'Connecting…':'Connect with AC Papers'}</button>}
       {error && <p role="alert">{error}</p>}
     </section></div>}
   </Context.Provider>;
 }
 
-export function RequireAccount({children,admin=false}: {children:ReactNode;admin?:boolean}) {
+export function RequireAccount({children}: {children:ReactNode}) {
   const {user,checking,signIn}=usePasAccount();
   if(checking)return <p role="status">Checking access…</p>;
-  if(!user)return <section className="pas-paper-panel"><h1>{admin?'Administrator sign-in required':'My research'}</h1><p>{admin?'This PAS page is available to administrators. Sign in to continue here.':'Sign in to open your private notes, comparisons and projects.'}</p><button onClick={signIn}>Sign in with AC Papers</button><p><a href="/papers">Browse papers</a></p></section>;
-  if(admin && user.role!=='admin')return <section className="pas-paper-panel"><h1>Administrator access required</h1><p>Your papers and personal research workspace remain available.</p><a href="/">Back to papers</a></section>;
+  if(!user)return <section className="pas-paper-panel"><h1>My research</h1><p>Sign in to open your private notes, comparisons and projects.</p><button onClick={signIn}>Sign in with AC Papers</button><p><a href="/papers">Browse papers</a></p></section>;
   return <>{children}</>;
 }

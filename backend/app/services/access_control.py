@@ -1,4 +1,4 @@
-"""Default-deny API access. Grants never override private discussion ownership."""
+"""Public analysis API; accounts and personal research retain identity checks."""
 import time
 import uuid
 from fastapi import Depends, HTTPException, Request
@@ -9,11 +9,6 @@ from app.models.access import AdminGrant, AccessAudit
 from app.models.reading import Reader
 from app.services.reader_auth import current_reader, public_reader
 
-PUBLIC = {('GET', '/health'), ('POST', '/auth/connect'),
-          ('POST', '/auth/connect/complete'), ('POST', '/auth/logout'),
-          ('GET', '/catalog/papers'), ('GET', '/catalog/papers/{paper_id}'), ('GET', '/catalog/resolve')}
-PUBLIC.update({('GET', '/catalog/paper-view'), ('GET', '/catalog/papers/{paper_id}/view'),
-               ('GET', '/catalog/papers/{paper_id}/wiki')})
 MEMBER = {
     ('GET', '/auth/me'), ('GET', '/reading/papers'), ('GET', '/reading/papers/{paper_id}'),
     ('GET', '/reading/papers/{paper_id}/markdown'), ('GET', '/reading/resolve'),
@@ -58,10 +53,6 @@ MEMBER.update({
     ('DELETE', '/research/projects/{project_id}/exploration/connections/{connection_id}'),
 })
 
-SERVICE = {('GET', '/jev/status'), ('POST', '/jev/evaluate'), ('GET', '/jev/decisions'),
-           ('POST', '/jev/decisions/{decision_id}/feedback')}
-
-
 def is_admin(session, user):
     return bool(user.active and session.get(AdminGrant, user.id))
 
@@ -78,11 +69,14 @@ def require_admin(user: Reader = Depends(current_reader), session: Session = Dep
 
 def authorize_route(request: Request, session: Session = Depends(get_session)):
     route = (request.method, request.scope['route'].path)
-    if route in PUBLIC or route in SERVICE:
+    # Account administration remains protected; the legacy report-file proxy
+    # serves public analysis assets, not account or personal data.
+    account_admin = route[1].startswith('/access/') and route[1] != '/access/files/{path:path}'
+    if route not in MEMBER and not account_admin:
         return
     user = current_reader(request, session)
     request.state.reader = user
-    if route not in MEMBER:
+    if account_admin:
         require_admin(user, session)
 
 

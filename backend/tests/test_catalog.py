@@ -29,7 +29,8 @@ def test_public_catalogue_never_serializes_personal_or_internal_fields(clients, 
     listing = anon.get('/catalog/papers').json()
     assert [p['id'] for p in listing['items']] == ['P1']
     assert 'private-note' not in json.dumps(listing)
-    for path in ['/reading/papers/P1', '/reading/papers/P1/markdown', '/research/projects', '/chat/sessions', '/papers', '/access/check-admin']:
+    assert anon.get('/papers').status_code == 200
+    for path in ['/reading/papers/P1', '/reading/papers/P1/markdown', '/research/projects', '/chat/sessions', '/access/check-admin']:
         assert anon.get(path).status_code == 401
     assert member.get('/access/check-admin').status_code == 403
 

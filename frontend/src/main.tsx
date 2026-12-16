@@ -35,7 +35,7 @@ import RetrievalPage from "@/pages/RetrievalPage";
 import EvidenceMapPage from "@/pages/EvidenceMapPage";
 import InstitutionAuthorshipPage from "@/pages/InstitutionAuthorshipPage";
 import "@/styles.css";
-import { PasAccount, RequireAccount, usePasAccount } from '@/components/PasAccount';
+import { PasAccount, usePasAccount } from '@/components/PasAccount';
 import PaperPage, { PaperCatalogue, ResearchWorkspace } from '@/pages/PaperPage';
 
 function PapersHome() {
@@ -44,7 +44,7 @@ function PapersHome() {
   return user?.role==='admin' ? <PaperReviewPage/> : <PaperCatalogue/>;
 }
 
-function AdminChat() { const {user}=usePasAccount();return user?.role==='admin' ? <GlobalChat/> : null; }
+function AccountChat() { const {user}=usePasAccount();return user ? <GlobalChat/> : null; }
 function PaperRoute() { const {paperId}=useParams(),{user}=usePasAccount();return <PaperPage key={(user?.id||'anonymous')+':'+paperId}/>; }
 
 // Layout for pages that need the sidebar — uses React Router's Outlet
@@ -63,10 +63,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       <PasAccount>
       <Routes>
         {/* Embed / standalone pages — no sidebar */}
-        <Route element={<RequireAccount admin><Outlet/></RequireAccount>}>
         <Route element={<Stage1DerivedGate />}>
           <Route path="/multi-graph/embed" element={<MultiGraphEmbed />} />
-        </Route>
         </Route>
 
         {/* Main app shell — all other routes get the sidebar via Outlet */}
@@ -75,7 +73,6 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <Route path="/papers" element={<PaperCatalogue />} />
           <Route path="/papers/:paperId" element={<PaperRoute />} />
           <Route path="/research" element={<ResearchWorkspace />} />
-          <Route element={<RequireAccount admin><Outlet/></RequireAccount>}>
           <Route path="/attribution" element={<PaperReviewPage />} />
           <Route path="/growth" element={<NetworkGrowthPage />} />
           <Route path="/institution-comparison" element={<InstitutionAuthorshipPage />} />
@@ -106,10 +103,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/multi-graph" element={<MultiGraphPage />} />
             <Route path="/retrieval" element={<RetrievalPage />} />
           </Route>
-          </Route>
         </Route>
       </Routes>
-      <AdminChat />
+      <AccountChat />
       </PasAccount>
     </BrowserRouter>
   </React.StrictMode>

@@ -40,7 +40,8 @@ for (const [route] of originalPages.filter(([route]) => !route.includes(':') && 
   assert.ok(html.includes(`href="${route}"`), `Page hidden from anonymous navigation: ${route}`);
 }
 for (const route of ['/papers', '/research']) assert.ok(html.includes(`href="${route}"`));
-assert.ok(html.includes('Institution Compare — Administrator access'));
+assert.ok(!html.includes('Administrator access'), 'Analysis pages must be public');
+assert.ok(!main.includes('RequireAccount admin'), 'Analysis routes must not require admin login');
 assert.ok(!html.includes('Admin analytics'), 'Do not collapse all PAS pages into a single link');
 assert.ok(html.includes('aria-controls="pas-navigation"'), 'Small screens need an expandable menu');
 console.log(`PAS preservation: ${originalPages.length} original page components, admin home and complete anonymous navigation verified`);
