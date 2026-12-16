@@ -56,7 +56,7 @@ zotero_source_only = false
 active_learning_enabled    = false
 learned_classifier_enabled = false
 
-pas_public_url = "https://d1ai8ldqsh81fz.cloudfront.net"
+pas_public_url    = "https://d1ai8ldqsh81fz.cloudfront.net"
 pas_slack_team_id = "T012M3T3U01"
-pas_slack_app_id = "A0C6VPXEQ5C"
-pas_slack_table = "paper-attribution-dev-slack"
+pas_slack_app_id  = "A0C6VPXEQ5C"
+pas_slack_table   = "paper-attribution-dev-slack"

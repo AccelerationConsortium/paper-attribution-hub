@@ -225,6 +225,7 @@ resource "aws_iam_role_policy" "github_actions" {
         Resource = [
           aws_iam_role.ecs_execution.arn,
           aws_iam_role.ecs_task.arn,
+          "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.name_prefix}-institution-task",
         ]
       },
       {

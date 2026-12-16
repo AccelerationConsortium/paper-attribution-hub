@@ -75,11 +75,22 @@ domain setup, then use the deployment script:
 ### CI/CD
 
 On every push to `main`, GitHub Actions:
-1. Builds and pushes the backend Docker image to ECR
-2. Deploys to ECS (rolling update with health check)
-3. Builds the frontend with production `VITE_API_BASE`
-4. Syncs `dist/` to S3
-5. Invalidates CloudFront cache
+1. Builds and pushes the backend and metadata-only institution images to ECR.
+2. Rolls both ECS services forward and waits for service stability, retaining each
+   service's current networking, task role and runtime settings.
+3. Builds the main and reading frontends with production `VITE_API_BASE=/api`.
+4. Publishes both frontend builds to S3 only after both services stabilize.
+5. Invalidates CloudFront cache.
+
+Configure these repository Actions secrets from the verified running AWS resources:
+`AWS_DEPLOY_ROLE_ARN`, `AWS_REGION`, `ECR_REPO_URL`,
+`ECR_INSTITUTION_REPO_URL`, `ECS_CLUSTER_NAME`, `ECS_SERVICE_NAME`,
+`ECS_INSTITUTION_SERVICE_NAME`, `FRONTEND_S3_BUCKET`, and
+`CLOUDFRONT_DISTRIBUTION_ID`. The OIDC trust must name
+`AccelerationConsortium/paper-attribution-hub`; its deploy role needs permission
+for both ECR repositories/services and only the task roles it must pass.
+Repository transfer does not establish that deployment secrets or AWS trust are
+configured; verify both before release.
 
 Authentication uses OIDC — no AWS access keys stored in GitHub.
 
