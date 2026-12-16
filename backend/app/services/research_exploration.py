@@ -44,9 +44,11 @@ def related(db, project_id, terms):
 def project_map(db, project_id):
     papers = list(db.scalars(select(Paper).join(ProjectPaper).where(ProjectPaper.project_id == project_id).order_by(Paper.id).limit(101)))
     truncated = len(papers) > 100
-    papers = papers[:100]; ids = {p.id for p in papers}
+    papers = papers[:100]
+    ids = {p.id for p in papers}
     nodes = [{'id': p.id, 'kind': 'paper', 'label': p.title} for p in papers]
-    edges = []; methods = {}
+    edges = []
+    methods = {}
     for p in papers:
         sections = list(db.scalars(select(PaperSection).where(PaperSection.paper_id == p.id).order_by(PaperSection.order_index, PaperSection.id).limit(80)))
         sources = [source_out(p, 'abstract', p.id, p.abstract, 'Abstract')] if p.abstract else []
@@ -61,7 +63,8 @@ def project_map(db, project_id):
                     continue
                 key = 'method:' + hashlib.sha256(phrase.casefold().encode()).hexdigest()[:16]
                 methods[key] = {'id': key, 'kind': 'method', 'label': phrase.casefold()}
-                start = max(0, match.start()-100); end = min(len(source['text']), match.end()+160)
+                start = max(0, match.start()-100)
+                end = min(len(source['text']), match.end()+160)
                 edges.append({'source': p.id, 'target': key, 'kind': 'method_mention',
                     'basis': 'Exact phrase in source; mention does not establish use or equivalence.',
                     'evidence': [make_anchor(source, start, end)]})

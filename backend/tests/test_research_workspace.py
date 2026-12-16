@@ -51,7 +51,8 @@ def test_private_default_and_explicit_copy_does_not_leak(workspace):
     a,b,admin = workspace
     pid = project(a,['Bob'])
     a.put('/reading/saved/P1',json={'note':'NEVER SHARE MY BOOKMARK'})
-    n = note(a);m = matrix(a)
+    n = note(a)
+    m = matrix(a)
     for client in [b,admin]:
         assert client.get('/research/annotations').json()==[]
         assert client.get('/research/comparisons/'+m['id']).status_code==404
@@ -79,13 +80,16 @@ def test_anchor_integrity_cross_paper_and_unicode(workspace, session):
     assert a.post('/research/annotations',json={'paper_id':'P1','anchor':wrong}).status_code==422
     wrong={**anchor,'start':anchor['start']+1,'end':anchor['end']+1}
     assert a.post('/research/annotations',json={'paper_id':'P1','anchor':wrong}).status_code==422
-    session.get(PaperSection,'S1').content+=' Updated source.';session.commit()
+    session.get(PaperSection,'S1').content+=' Updated source.'
+    session.commit()
     assert a.post('/research/annotations',json={'paper_id':'P1','anchor':anchor}).status_code==409
 
 
 def test_comparison_units_provenance_missing_and_manual_interpretation(workspace):
-    a,b,_=workspace;m=matrix(a)
-    cells=m['cells'];assert len(cells)==6
+    a,b,_=workspace
+    m=matrix(a)
+    cells=m['cells']
+    assert len(cells)==6
     assert all(c['status']=='no_evidence_found' for c in cells if c['dimension']=='nonexistentXYZ')
     for c in cells:
         for e in c['evidence']:
@@ -107,8 +111,10 @@ def test_comparison_units_provenance_missing_and_manual_interpretation(workspace
 
 
 def test_project_membership_revoke_covers_creator_and_all_artifacts(workspace):
-    a,b,admin=workspace;pid=project(a,['Bob'])
-    n=note(b,pid);m=matrix(b,pid)
+    a,b,admin=workspace
+    pid=project(a,['Bob'])
+    n=note(b,pid)
+    m=matrix(b,pid)
     chat=b.post(f'/research/projects/{pid}/discussions',json={'paper_ids':['P1'],'title':'Group evidence'}).json()['id']
     result=a.get('/chat/sessions/'+chat)
     assert result.status_code==200
@@ -130,12 +136,15 @@ def test_project_membership_revoke_covers_creator_and_all_artifacts(workspace):
 
 
 def test_project_selected_message_copy_is_separate(workspace):
-    a,b,_=workspace;pid=project(a,['Bob']);cid=new_chat(a)
+    a,b,_=workspace
+    pid=project(a,['Bob'])
+    cid=new_chat(a)
     secret=a.post(f'/chat/sessions/{cid}/comments',json={'query':'DO NOT SHARE'}).json()
     chosen=a.post(f'/chat/sessions/{cid}/comments',json={'query':'Chosen comment'}).json()
     r=a.post(f'/research/projects/{pid}/discussions',json={'paper_ids':['P1'],'source_session_id':cid,'message_ids':[chosen['id']]})
     assert r.status_code==201,r.text
-    copy_id=r.json()['id'];shared=b.get('/chat/sessions/'+copy_id).json()
+    copy_id=r.json()['id']
+    shared=b.get('/chat/sessions/'+copy_id).json()
     assert shared['project_id']==pid
     assert [m['content'] for m in shared['messages']]==['Chosen comment']
     assert shared['scope']['page_context'] is None
@@ -145,7 +154,8 @@ def test_project_selected_message_copy_is_separate(workspace):
 
 
 def test_project_validation_workspace_and_csrf(workspace, session):
-    a,b,_=workspace;foreign=signed_client(session,'Foreign','T2')
+    a,b,_=workspace
+    foreign=signed_client(session,'Foreign','T2')
     assert a.post('/research/projects',json={'title':'bad','member_ids':['Foreign']}).status_code==422
     assert a.post('/research/projects',json={'title':'  '}).status_code==422
     pid=project(a)
@@ -158,9 +168,12 @@ def test_project_validation_workspace_and_csrf(workspace, session):
 
 
 def test_generation_only_uses_published_evidence_and_rejects_bad_citations(workspace, monkeypatch):
-    a,_,_=workspace;cid=new_chat(a);contexts=[]
+    a,_,_=workspace
+    cid=new_chat(a)
+    contexts=[]
     def generate(query,context,**kwargs):
-        contexts.append(context);return 'A claim [1] and nonexistent [99].','test-model'
+        contexts.append(context)
+        return 'A claim [1] and nonexistent [99].','test-model'
     monkeypatch.setattr(paper_chat,'generate_grounded_answer',generate)
     r=a.post('/chat/sessions/'+cid+'/messages',json={'query':'NiFe catalyst method'}).json()['assistant_message']
     assert contexts and all('INTERNAL SECRET' not in c for c in contexts)
@@ -173,10 +186,13 @@ def test_generation_only_uses_published_evidence_and_rejects_bad_citations(works
 
 
 def test_revoked_project_member_cannot_receive_inflight_answer(workspace, session, monkeypatch):
-    a,b,_=workspace;pid=project(a,['Bob'])
+    a,b,_=workspace
+    pid=project(a,['Bob'])
     cid=b.post(f'/research/projects/{pid}/discussions',json={'paper_ids':['P1']}).json()['id']
     def revoke_during_search(db, query, papers):
-        member=db.get(ProjectMember,(pid,'Bob'));db.delete(member);db.flush()
+        member=db.get(ProjectMember,(pid,'Bob'))
+        db.delete(member)
+        db.flush()
         return []
     monkeypatch.setattr(paper_chat,'search_paper_text',revoke_during_search)
     r=b.post(f'/chat/sessions/{cid}/messages',json={'query':'NiFe catalyst method'})

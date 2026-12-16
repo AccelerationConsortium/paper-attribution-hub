@@ -1,16 +1,18 @@
 import json
 from fastapi.testclient import TestClient
 from app.models import Paper, PaperSection
-from tests.test_private_reading import clients
+from tests.test_private_reading import clients as clients
 
 
 def test_public_catalogue_never_serializes_personal_or_internal_fields(clients, session):
     from app.main import app
     member, _, _ = clients
     paper = session.get(Paper, 'P1')
-    paper.doi = '10.1234/public'; paper.keywords = ['Catalysis']
+    paper.doi = '10.1234/public'
+    paper.keywords = ['Catalysis']
     paper.raw_metadata = {'secret': 'internal-only'}
-    paper.funding_text = 'internal-only'; paper.query_string = 'internal-only'
+    paper.funding_text = 'internal-only'
+    paper.query_string = 'internal-only'
     session.add(PaperSection(id='private-fulltext', paper_id='P1', section_type='methods', content='licensed-fulltext', order_index=0))
     session.add(Paper(id='upload', title='Unpublished private draft', doi='10.1234/upload', provenance='manual_upload'))
     session.commit()
@@ -49,8 +51,10 @@ def test_shared_original_paper_view_and_wiki_are_read_only_and_private_safe(clie
     from sqlalchemy import select, func
     member, other, _ = clients
     row = session.get(Paper, 'P1')
-    row.doi = '10.1234/wiki'; row.abstract = 'Published robotic synthesis result.'
-    row.query_string = 'secret-query'; row.funding_text = 'secret-funding'
+    row.doi = '10.1234/wiki'
+    row.abstract = 'Published robotic synthesis result.'
+    row.query_string = 'secret-query'
+    row.funding_text = 'secret-funding'
     session.add(PaperClassification(id='class-P1', paper_id='P1', label='CORE_RELEVANT', confidence=.9,
         reasons=['Published author match'], future_rule_update='secret-rule',
         graph_signals={'internal': 'secret-graph'}))
@@ -90,13 +94,17 @@ def test_shared_original_paper_view_and_wiki_are_read_only_and_private_safe(clie
 def test_shared_list_filters_pagination_and_unclassified_monitor_records(clients, session):
     from app.main import app
     from app.models import PaperClassification
-    row=session.get(Paper,'P1'); row.doi='10.1234/one';row.year=2024;row.abstract='A catalyst method.'
+    row=session.get(Paper,'P1')
+    row.doi='10.1234/one'
+    row.year=2024
+    row.abstract='A catalyst method.'
     session.add(PaperClassification(id='class-P1', paper_id='P1',label='CORE_RELEVANT',confidence=.9))
     session.add(Paper(id='monitor',title='New preprint',source='author_monitor',provenance='author_monitor',year=2026))
     session.commit()
     anon=TestClient(app)
     def ids(**params):
-        r=anon.get('/catalog/paper-view',params=params);assert r.status_code==200,r.text
+        r=anon.get('/catalog/paper-view',params=params)
+        assert r.status_code==200,r.text
         return [p['id'] for p in r.json()]
     assert set(ids())=={'P1','monitor'}
     assert ids(search='catalyst')==['P1']
@@ -112,7 +120,8 @@ def test_shared_list_filters_pagination_and_unclassified_monitor_records(clients
 def test_shared_wiki_supports_the_deployed_legacy_compiler(clients, session, monkeypatch):
     from app.main import app
     from app.services import wiki_compiler
-    session.get(Paper, 'P1').doi='10.1234/legacy'; session.commit()
+    session.get(Paper, 'P1').doi='10.1234/legacy'
+    session.commit()
     monkeypatch.delattr(wiki_compiler, 'WIKI_COMPILER_VERSION')
     response=TestClient(app).get('/catalog/papers/P1/wiki')
     assert response.status_code==200, response.text

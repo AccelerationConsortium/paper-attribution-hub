@@ -5,15 +5,16 @@ import urllib.error
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
-from app.models.access import AdminGrant, AccessAudit
+from app.models.access import AdminGrant
 from app.models import ChatSession, PaperChunk
 from app.services.access_control import bootstrap_admin
-from tests.test_private_reading import clients, signed_client, new_chat
+from tests.test_private_reading import clients as clients, signed_client, new_chat
 
 
 @pytest.fixture
 def roles(clients, session):
-    session.add(AdminGrant(reader_id='Alice')); session.commit()
+    session.add(AdminGrant(reader_id='Alice'))
+    session.commit()
     return clients
 
 
@@ -53,7 +54,8 @@ def test_grant_revoke_disable_audit_last_admin(roles, session):
 
 
 def test_admin_does_not_bypass_private_data(roles):
-    a,b,c=roles;cid=new_chat(b)
+    a,b,c=roles
+    cid=new_chat(b)
     assert a.get('/chat/sessions/'+cid).status_code == 404
     b.put('/reading/saved/P1',json={'note':'private-secret'})
     assert 'private-secret' not in json.dumps(a.get('/reading/papers/P1').json())
@@ -74,7 +76,8 @@ def test_cross_workspace_and_bootstrap_once(roles, session):
 
 def test_legacy_analysis_is_not_shared_or_fed_to_reading(roles, session):
     a,b,_=roles
-    session.add(ChatSession(id='old-analysis', owner_id='Bob', workspace_id='T1', scope={},title='Sensitive ranking'));session.commit()
+    session.add(ChatSession(id='old-analysis', owner_id='Bob', workspace_id='T1', scope={},title='Sensitive ranking'))
+    session.commit()
     assert b.get('/chat/sessions/old-analysis').status_code == 403
     assert b.get('/chat/sessions').json() == []
     assert a.get('/chat/sessions/old-analysis').status_code == 404
@@ -132,9 +135,12 @@ def test_reader_revocation_is_rechecked_after_answer_generation(roles, session, 
     from app.models.reading import Reader
     from app.services import paper_chat
     from app.models import ChatMessage
-    a,b,_=roles;cid=new_chat(b)
+    a,b,_=roles
+    cid=new_chat(b)
     def revoke_during_search(db, query, papers):
-        reader=db.get(Reader,'Bob');reader.active=False;db.flush()
+        reader=db.get(Reader,'Bob')
+        reader.active=False
+        db.flush()
         return []
     monkeypatch.setattr(paper_chat,'search_paper_text',revoke_during_search)
     response=b.post('/chat/sessions/'+cid+suffix,json={'query':'Explain the method'})
@@ -149,7 +155,7 @@ def test_reader_revocation_is_rechecked_after_answer_generation(roles, session, 
 
 def test_new_routes_default_to_admin_and_service_keys_are_not_general_login(roles):
     from app.main import app
-    from app.services.access_control import PUBLIC, MEMBER, SERVICE
+    from app.services.access_control import MEMBER
     a,b,_=roles
     assert {route.path for route in app.routes if hasattr(route, 'path')}.issuperset({p for _,p in MEMBER})
     assert b.get('/access/check-admin',headers={'X-API-Key':'anything','X-Jev-Key':'anything','X-User-ID':'Alice'}).status_code==403
@@ -157,7 +163,8 @@ def test_new_routes_default_to_admin_and_service_keys_are_not_general_login(role
     from app.institution_main import app as institution
     anon=TestClient(institution)
     for route in institution.routes:
-        if not hasattr(route,'path') or route.path=='/health' or 'GET' not in route.methods:continue
+        if not hasattr(route,'path') or route.path=='/health' or 'GET' not in route.methods:
+            continue
         path=re.sub(r'\{[^}]+\}', 'CA', route.path)
         assert anon.get(path).status_code==401,route.path
 
@@ -165,7 +172,8 @@ def test_new_routes_default_to_admin_and_service_keys_are_not_general_login(role
 def test_concurrent_self_revocations_keep_one_administrator(roles, session):
     from concurrent.futures import ThreadPoolExecutor
     a,b,_=roles
-    session.add(AdminGrant(reader_id='Bob'));session.commit()
+    session.add(AdminGrant(reader_id='Bob'))
+    session.commit()
     def revoke(pair):
         client,name=pair
         return client.put('/access/members/'+name,json={'admin':False,'active':True}).status_code

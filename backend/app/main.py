@@ -28,6 +28,7 @@ from app.api import (
     transfer_studio,
     wiki,
 )
+from app.services.exploration_worker import install_worker
 from app.config import settings
 from app.db import init_database
 from app.api import jev
@@ -80,7 +81,6 @@ app.include_router(reading.router)
 app.include_router(catalog.router)
 app.include_router(research.router)
 app.include_router(exploration.router)
-from app.services.exploration_worker import install_worker
 install_worker(app)
 app.include_router(access.router)
 

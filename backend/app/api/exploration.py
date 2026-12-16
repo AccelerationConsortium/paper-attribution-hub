@@ -49,7 +49,8 @@ def exploration(project_id: str, db: Session = Depends(get_session), user: Reade
         'alerts': [{'paper': brief(db.get(Paper, r.paper_id)), 'matched_terms': r.matches, 'created_at': r.created_at,
             'seen': r.paper_id in seen} for r in alerts[:200]], 'alerts_truncated': len(alerts) > 200}
     # Recheck after assembling source evidence; do not rely on a cached grant.
-    db.expire_all(); require_project(db, project_id, user)
+    db.expire_all()
+    require_project(db, project_id, user)
     return result
 
 
@@ -88,8 +89,11 @@ def configure_watch(project_id: str, payload: WatchIn, db: Session = Depends(get
         row = ResearchWatch(project_id=project_id, since=now, version=0)
         db.add(row)
     if not row.enabled or row.terms != payload.terms:
-        row.since = now; row.checked_at = None
-    row.terms = payload.terms; row.criteria = payload.criteria; row.enabled = payload.enabled
+        row.since = now
+        row.checked_at = None
+    row.terms = payload.terms
+    row.criteria = payload.criteria
+    row.enabled = payload.enabled
     row.version += 1
     db.commit()
     return watch_out(row)
@@ -134,7 +138,10 @@ def screen(project_id: str, paper_id: str, payload: ScreeningIn, db: Session = D
     if not row:
         row = ResearchScreening(project_id=project_id, paper_id=paper_id, reader_id=user.id, version=0)
         db.add(row)
-    row.decision = payload.decision; row.reason = payload.reason.strip(); row.version += 1; row.updated_at = int(time.time())
+    row.decision = payload.decision
+    row.reason = payload.reason.strip()
+    row.version += 1
+    row.updated_at = int(time.time())
     db.commit()
     return screening_out(row)
 
@@ -165,7 +172,8 @@ def connect(project_id: str, payload: ConnectionIn, db: Session = Depends(get_se
     row = ResearchConnection(id=str(uuid.uuid4()), project_id=project_id, owner_id=user.id,
         source_id=payload.source_id, target_id=payload.target_id, relation=payload.relation,
         rationale=payload.rationale.strip(), evidence=anchors, created_at=int(time.time()))
-    db.add(row); db.commit()
+    db.add(row)
+    db.commit()
     return {'id': row.id, 'kind': 'hypothesis'}
 
 
@@ -177,5 +185,6 @@ def remove_connection(project_id: str, connection_id: str, db: Session = Depends
         raise HTTPException(404, 'Connection not found.')
     if row.owner_id != user.id:
         raise HTTPException(403, 'Only the creator can remove this hypothesis.')
-    db.delete(row); db.commit()
+    db.delete(row)
+    db.commit()
     return {'removed': True}

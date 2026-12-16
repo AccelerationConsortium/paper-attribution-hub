@@ -26,11 +26,15 @@ import {
 import { isLatestRequest, resultForScope } from "../src/lib/scopedResult";
 
 const fresh = filterFromSearchParams(new URLSearchParams());
-assert.deepEqual(fresh.labels, ["CORE_RELEVANT", "RELATED_RELEVANT"]);
+assert.deepEqual(fresh.labels, []);
 assert.deepEqual(
   canonicalFilterSearchParams().getAll("labels"),
-  ["CORE_RELEVANT", "RELATED_RELEVANT"],
+  [],
 );
+
+const relevantUrl = new URLSearchParams("labels=CORE_RELEVANT&labels=RELATED_RELEVANT");
+assert.deepEqual(filterFromSearchParams(relevantUrl).labels, ["CORE_RELEVANT", "RELATED_RELEVANT"]);
+assert.deepEqual(canonicalFilterSearchParams(relevantUrl).getAll("labels"), ["CORE_RELEVANT", "RELATED_RELEVANT"]);
 
 const showAllUrl = filterToSearchParams({ ...fresh, labels: [] });
 assert.deepEqual(showAllUrl.getAll("labels"), ["all"]);

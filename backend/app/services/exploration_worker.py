@@ -45,7 +45,8 @@ def install_worker(app):
             if os.environ.get('PAS_EXPLORATION_WORKER') != '1':
                 yield
                 return
-            stop = asyncio.Event(); task = asyncio.create_task(run(stop))
+            stop = asyncio.Event()
+            task = asyncio.create_task(run(stop))
             try:
                 yield
             finally:

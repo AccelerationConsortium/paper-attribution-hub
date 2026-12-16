@@ -26,7 +26,8 @@ class AdminTestClient(TestClient):
             db.add(Reader(id=rid, workspace_id=team, slack_user_id=rid, name='API test admin', active=True))
             db.flush()
             db.add(ReaderSession(token_hash=digest(token), reader_id=rid, expires=int(time.time()) + 3600))
-            db.add(AdminGrant(reader_id=rid)); db.commit()
+            db.add(AdminGrant(reader_id=rid))
+            db.commit()
         headers = {'Origin': origin, 'X-PAS-Request': '1', **kwargs.pop('headers', {})}
         super().__init__(app, headers=headers, **kwargs)
         self.cookies.set(COOKIE, token)

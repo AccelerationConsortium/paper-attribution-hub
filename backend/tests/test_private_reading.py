@@ -85,7 +85,8 @@ def test_private_session_cannot_be_made_public_in_place(clients):
 
 def test_share_rejects_foreign_messages_and_cross_workspace_members(clients, session):
     a,b,_ = clients
-    cid = new_chat(a); other = new_chat(b)
+    cid = new_chat(a)
+    other = new_chat(b)
     msg=b.post(f'/chat/sessions/{other}/comments',json={'query':'secret'}).json()
     assert a.post(f'/chat/sessions/{cid}/share',json={'title':'bad','member_ids':['Bob'],'message_ids':[msg['id']]}).status_code == 422
     signed_client(session,'Foreign',team='T2')
@@ -139,7 +140,8 @@ def test_expired_session_and_no_cache(clients, session):
     response=a.get('/reading/papers')
     assert response.headers['cache-control']=='no-store'
     login=session.get(ReaderSession,auth.digest(a.cookies.get(auth.COOKIE)))
-    login.expires=0;session.commit()
+    login.expires=0
+    session.commit()
     assert a.get('/reading/papers').status_code==401
 
 
@@ -149,7 +151,8 @@ class PairingTable:
     def get_item(self,Key,**kw): return {'Item':self.rows.get(Key['pk'],{})}
     def update_item(self,Key,ExpressionAttributeValues,**kw):
         from botocore.exceptions import ClientError
-        row=self.rows[Key['pk']];values=ExpressionAttributeValues
+        row=self.rows[Key['pk']]
+        values=ExpressionAttributeValues
         if row['version']!=values[':old']:
             raise ClientError({'Error':{'Code':'ConditionalCheckFailedException'}},'UpdateItem')
         row.update(payload=values[':p'],version=values[':new'])
@@ -157,24 +160,31 @@ class PairingTable:
 
 def test_pairing_is_bound_to_browser_expires_and_can_only_be_consumed_once(clients, monkeypatch):
     from app.main import app
-    table=PairingTable();monkeypatch.setattr(auth,'pairing_table',lambda:table)
+    table=PairingTable()
+    monkeypatch.setattr(auth,'pairing_table',lambda:table)
     client=TestClient(app,base_url=ORIGIN,headers={'Origin':ORIGIN,'X-PAS-Request':'1'})
     response=client.post('/auth/connect')
     assert response.status_code==200
     assert 'HttpOnly' in response.headers['set-cookie'] and 'Secure' in response.headers['set-cookie']
-    code=response.json()['code'];cookie=client.cookies.get(auth.PAIR_COOKIE)
+    code=response.json()['code']
+    cookie=client.cookies.get(auth.PAIR_COOKIE)
     assert client.post('/auth/connect/complete').json()=={'status':'pending'}
-    item=next(iter(table.rows.values()));claim=json.loads(item['payload'])
+    item=next(iter(table.rows.values()))
+    claim=json.loads(item['payload'])
     claim.update(status='verified',team_id='T1',user_id='UVERIFIED',name='Verified person')
     item['payload']=json.dumps(claim)
-    with pytest.raises(Exception) as exc: auth.finish_pairing(code+'.attacker-verifier')
+    with pytest.raises(Exception) as exc:
+        auth.finish_pairing(code+'.attacker-verifier')
     assert exc.value.status_code==401
     assert client.post('/auth/connect/complete').json()['status']=='signed_in'
     assert client.get('/auth/me').json()['name']=='Verified person'
-    with pytest.raises(Exception) as exc: auth.finish_pairing(cookie)
+    with pytest.raises(Exception) as exc:
+        auth.finish_pairing(cookie)
     assert exc.value.status_code==401
-    claim.update(status='verified',expires=0);item['payload']=json.dumps(claim)
-    with pytest.raises(Exception) as exc: auth.finish_pairing(cookie)
+    claim.update(status='verified',expires=0)
+    item['payload']=json.dumps(claim)
+    with pytest.raises(Exception) as exc:
+        auth.finish_pairing(cookie)
     assert exc.value.status_code==401
 
 
@@ -183,7 +193,8 @@ def test_markdown_provenance_integrity_and_indexed_fallback(clients, session, mo
     from app.models import PaperSection
     from app.services import s3_storage
     a,_,_=clients
-    paper=session.get(Paper,'P1'); content=b'# Original paper\n\nSource evidence.'
+    paper=session.get(Paper,'P1')
+    content=b'# Original paper\n\nSource evidence.'
     paper.raw_metadata={'zotero_fulltext':{'markdown_key':'raw/zotero/item/paper.md','markdown_sha256':hashlib.sha256(content).hexdigest()}}
     session.commit()
     monkeypatch.setattr(s3_storage,'get_file',lambda *args,**kw:content)
@@ -191,15 +202,17 @@ def test_markdown_provenance_integrity_and_indexed_fallback(clients, session, mo
     assert 'attachment' in a.get('/reading/papers/P1/markdown?download=true').headers['content-disposition']
     monkeypatch.setattr(s3_storage,'get_file',lambda *args,**kw:b'wrong file')
     assert a.get('/reading/papers/P1/markdown').status_code==409
-    paper.raw_metadata={};session.add(PaperSection(id='section1',paper_id='P1',section_type='methods',content='Measured result',order_index=0));session.commit()
+    paper.raw_metadata={}
+    session.add(PaperSection(id='section1',paper_id='P1',section_type='methods',content='Measured result',order_index=0))
+    session.commit()
     result=a.get('/reading/papers/P1/markdown').json()
     assert result['source']=='indexed_sections' and 'not the original Markdown' in result['text']
 
 
 def test_shared_ai_turn_only_sees_group_history_and_fixed_papers(clients, monkeypatch):
     from app.services import paper_chat
-    from types import SimpleNamespace
-    a,b,_=clients;cid=new_chat(a)
+    a,b,_=clients
+    cid=new_chat(a)
     a.post(f'/chat/sessions/{cid}/comments',json={'query':'PRIVATE SECRET NOT SHARED'})
     msg=a.post(f'/chat/sessions/{cid}/comments',json={'query':'Shared method question'}).json()
     group=a.post(f'/chat/sessions/{cid}/share',json={'title':'Group','member_ids':['Bob'],'message_ids':[msg['id']]}).json()['id']
