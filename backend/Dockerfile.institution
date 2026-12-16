@@ -16,7 +16,6 @@ COPY backend/app/institution_main.py ./app/institution_main.py
 COPY backend/app/api/__init__.py ./app/api/__init__.py
 COPY backend/app/api/institution_authorship.py ./app/api/institution_authorship.py
 COPY backend/app/services/__init__.py ./app/services/__init__.py
-COPY backend/app/services/institution_access.py ./app/services/institution_access.py
 COPY backend/app/services/normalization_service.py ./app/services/normalization_service.py
 COPY backend/app/services/s3_authorship_institution_comparison.py ./app/services/s3_authorship_institution_comparison.py
 
