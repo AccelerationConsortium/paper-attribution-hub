@@ -13,6 +13,7 @@ api_domain      = ""
 
 # GitHub (for OIDC CI/CD)
 github_org               = "AccelerationConsortium"
+github_oidc_subject      = "repo:AccelerationConsortium@107280802/paper-attribution-hub@1247076403:ref:refs/heads/main"
 github_repo              = "paper-attribution-hub"
 github_oidc_provider_arn = "arn:aws:iam::247893369214:oidc-provider/token.actions.githubusercontent.com"
 

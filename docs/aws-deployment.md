@@ -87,7 +87,10 @@ Configure these repository Actions secrets from the verified running AWS resourc
 `ECR_INSTITUTION_REPO_URL`, `ECS_CLUSTER_NAME`, `ECS_SERVICE_NAME`,
 `ECS_INSTITUTION_SERVICE_NAME`, `FRONTEND_S3_BUCKET`, and
 `CLOUDFRONT_DISTRIBUTION_ID`. The OIDC trust must name
-`AccelerationConsortium/paper-attribution-hub`; its deploy role needs permission
+the exact main-branch subject returned by GitHub. This repository enables immutable
+subjects: `repo:AccelerationConsortium@107280802/paper-attribution-hub@1247076403:ref:refs/heads/main`.
+Set `github_oidc_subject` accordingly; matching only the owner/repository name will
+be rejected. Its deploy role needs permission
 for both ECR repositories/services and only the task roles it must pass.
 Repository transfer does not establish that deployment secrets or AWS trust are
 configured; verify both before release.

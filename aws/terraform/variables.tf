@@ -284,3 +284,9 @@ variable "pas_public_url" { type = string }
 variable "pas_slack_team_id" { type = string }
 variable "pas_slack_app_id" { type = string }
 variable "pas_slack_table" { type = string }
+
+variable "github_oidc_subject" {
+  description = "Deployment OIDC subject, including immutable repository IDs when enabled"
+  type        = string
+  default     = ""
+}
