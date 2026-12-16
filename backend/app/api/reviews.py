@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import uuid
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api.auth import require_api_key
@@ -30,7 +30,6 @@ router = APIRouter(prefix="/reviews", tags=["reviews"])
 def submit_review(
     paper_id: str,
     payload: HumanReviewIn,
-    background_tasks: BackgroundTasks,
     session: Session = Depends(get_session),
 ) -> HumanReviewOut:
     if not derived_views_available(session):
@@ -120,36 +119,31 @@ def submit_review(
     ):
         paper.classification.needs_review = False
         paper.classification.review_priority = 0.0
-    session.commit()
-    session.refresh(review)
+    session.flush()
 
     # Stage 1 labels flow through the frozen batch manifest, never through the
     # legacy AC-oriented active-learning path.
-    learning_actions = None
     if (
         not settings.sdl_stage1_only
         and normalized_human_label is not None
         and os.environ.get("PAS_ACTIVE_LEARNING", "1") == "1"
     ):
         try:
-            learning_actions = on_review_submitted(
+            on_review_submitted(
                 session,
                 paper_id,
                 new_label=normalized_human_label,
                 previous_label=previous_label,
                 reviewer=review.reviewer,
                 run_retraining=False,
+                commit=False,
             )
-            if learning_actions["training_feedback_recorded"]:
-                from app.services.model_evolution import (
-                    run_model_evolution_background,
-                )
-
-                background_tasks.add_task(run_model_evolution_background)
         except Exception:
             # Active learning must never break submit.
             pass
-    apply_paper_screening(session, paper)
+    apply_paper_screening(session, paper, commit=False)
+    session.commit()
+    session.refresh(review)
 
     return HumanReviewOut(
         paper_id=review.paper_id,

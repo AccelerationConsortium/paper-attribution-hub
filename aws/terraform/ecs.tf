@@ -59,6 +59,9 @@ resource "aws_ecs_task_definition" "backend" {
         { name = "PAS_SDL_STAGE1_DERIVED_VIEWS_ENABLED", value = tostring(var.sdl_stage1_derived_views_enabled) },
         { name = "PAS_SDL_STAGE1_DESCRIPTIVE_ANALYTICS_ENABLED", value = tostring(var.sdl_stage1_descriptive_analytics_enabled) },
         { name = "PAS_ACTIVE_LEARNING", value = var.sdl_stage1_only || !var.active_learning_enabled ? "0" : "1" },
+        { name = "PAS_ACTIVE_RETRAIN_EVERY", value = tostring(var.active_retrain_every) },
+        { name = "PAS_MODEL_AUTO_PROMOTE", value = tostring(var.model_auto_promote) },
+        { name = "PAS_BUILD_REVISION", value = var.image_tag },
         { name = "PAS_LEARNED_CLASSIFIER", value = var.sdl_stage1_only || !var.learned_classifier_enabled ? "0" : "1" },
       ]
 

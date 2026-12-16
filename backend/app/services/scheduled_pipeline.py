@@ -12,8 +12,9 @@ The daily job glues seven steps:
   3. **Full-text evidence** — fetches and extracts eligible full text when
      enabled.
 
-  4. **Model evolution recovery** — claims any complete human-review batch
-     whose response-time background task did not finish.
+  4. **Model evolution recovery** — reconciles feedback and claims complete
+     review batches; the dedicated worker normally handles these, and the daily
+     pipeline supplies a second recovery path.
 
   5. **Incremental classify** — `classify_new` scores every paper that
      wasn't already classified (and every paper whose model_version is
