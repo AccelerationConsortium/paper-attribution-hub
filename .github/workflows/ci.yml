@@ -85,3 +85,26 @@ jobs:
         working-directory: frontend
       - run: npm run check:transfer
         working-directory: frontend
+
+  container-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dockerfile: backend/Dockerfile
+            cache-scope: backend
+          - dockerfile: backend/Dockerfile.institution
+            cache-scope: institution
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build deployable image without production credentials
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.cache-scope }}
+          cache-to: type=gha,scope=${{ matrix.cache-scope }},mode=max
