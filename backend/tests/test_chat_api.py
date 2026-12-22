@@ -64,12 +64,17 @@ def test_chat_session_persists_verified_catalogue_turn(fulltext_seeded_session):
 
 def test_chat_relation_question_returns_published_evidence(fulltext_seeded_session, monkeypatch):
     from app.services import paper_chat
-    monkeypatch.setattr(paper_chat, 'generate_grounded_answer', lambda *a, **kw: (None, 'retrieval-only'))
+    from unittest.mock import Mock
+
+    generate = Mock(return_value=(None, 'retrieval-only'))
+    monkeypatch.setattr(paper_chat, 'generate_grounded_answer', generate)
     client = _client(fulltext_seeded_session)
     session_id = _create_session(client)
     response = client.post(f"/chat/sessions/{session_id}/messages", json={"query": "Which papers use Bayesian optimization?"})
     assert response.status_code == 200, response.text
     message = response.json()['assistant_message']
+    assert generate.call_args.kwargs['actor_id'] == 'reader'
+    assert generate.call_args.kwargs['route'] == 'chat'
     assert message['tool_name'] == 'search_fulltext_evidence'
     assert message['sources']
     assert all(source['paper_id'] and source['paper_title'] for source in message['sources'])

@@ -54,6 +54,14 @@ resource "aws_iam_role_policy" "ecs_execution_secrets" {
         Effect   = "Allow"
         Action   = ["kms:Decrypt"]
         Resource = ["*"]
+        Condition = {
+          StringEquals = {
+            "kms:ViaService" = [
+              "ssm.${var.aws_region}.amazonaws.com",
+              "secretsmanager.${var.aws_region}.amazonaws.com",
+            ]
+          }
+        }
       }
     ]
   })
@@ -80,7 +88,7 @@ resource "aws_iam_role" "ecs_task" {
   tags = local.common_tags
 }
 
-# Allow the backend to read/write to the artifacts S3 bucket
+# Allow the backend API to access only API-owned S3 prefixes (least privilege)
 resource "aws_iam_role_policy" "ecs_task_s3" {
   name = "${local.name_prefix}-ecs-task-s3"
   role = aws_iam_role.ecs_task.id
@@ -88,19 +96,157 @@ resource "aws_iam_role_policy" "ecs_task_s3" {
     Version = "2012-10-17"
     Statement = [
       {
+        Sid    = "ReadWriteApiPrefixes"
         Effect = "Allow"
         Action = [
           "s3:PutObject",
           "s3:GetObject",
           "s3:DeleteObject",
-          "s3:ListBucket",
         ]
         Resource = [
-          aws_s3_bucket.artifacts.arn,
-          "${aws_s3_bucket.artifacts.arn}/*",
+          "${aws_s3_bucket.artifacts.arn}/reviews/*",
+          "${aws_s3_bucket.artifacts.arn}/exports/*",
+          "${aws_s3_bucket.artifacts.arn}/workspace-backups/*",
         ]
+      },
+      {
+        Sid    = "ReadOnlyModelAndPipelineArtifacts"
+        Effect = "Allow"
+        Action = [
+          "s3:GetObject",
+        ]
+        Resource = [
+          "${aws_s3_bucket.artifacts.arn}/model-snapshots/*",
+          "${aws_s3_bucket.artifacts.arn}/pipeline-runs/*",
+          "${aws_s3_bucket.artifacts.arn}/manifests/*",
+        ]
+      },
+      {
+        Sid      = "ListArtifactsBucket"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = [aws_s3_bucket.artifacts.arn]
+      },
+    ]
+  })
+}
+
+# Allow the backend API to call Amazon Bedrock and Bedrock Guardrails via IAM (SigV4)
+resource "aws_iam_role_policy" "ecs_task_bedrock" {
+  name = "${local.name_prefix}-ecs-task-bedrock"
+  role = aws_iam_role.ecs_task.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(
+      [
+        {
+          Sid    = "BedrockInvokeModels"
+          Effect = "Allow"
+          Action = [
+            "bedrock:InvokeModel",
+            "bedrock:InvokeModelWithResponseStream",
+          ]
+          Resource = [
+            "arn:aws:bedrock:*::foundation-model/*",
+            "arn:aws:bedrock:${var.aws_region}:${data.aws_caller_identity.current.account_id}:inference-profile/*",
+          ]
+        }
+      ],
+      var.bedrock_guardrail_enabled ? [
+        {
+          Sid      = "BedrockApplyGuardrail"
+          Effect   = "Allow"
+          Action   = ["bedrock:ApplyGuardrail"]
+          Resource = [aws_bedrock_guardrail.pas[0].guardrail_arn]
+        }
+      ] : []
+    )
+  })
+}
+
+# =============================================
+# ECS Worker Task Role (dedicated least-privilege role for ETL & model evolution)
+# Explicitly separated from API task role: no DynamoDB Slack table or frontend S3 access.
+# =============================================
+
+resource "aws_iam_role" "ecs_worker_task" {
+  name = "${local.name_prefix}-ecs-worker-task"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Principal = {
+          Service = "ecs-tasks.amazonaws.com"
+        }
+        Action = "sts:AssumeRole"
       }
     ]
+  })
+  tags = local.common_tags
+}
+
+resource "aws_iam_role_policy" "ecs_worker_task_s3" {
+  name = "${local.name_prefix}-ecs-worker-task-s3"
+  role = aws_iam_role.ecs_worker_task.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "ReadWriteWorkerPrefixes"
+        Effect = "Allow"
+        Action = [
+          "s3:PutObject",
+          "s3:GetObject",
+        ]
+        Resource = [
+          "${aws_s3_bucket.artifacts.arn}/model-snapshots/*",
+          "${aws_s3_bucket.artifacts.arn}/pipeline-runs/*",
+          "${aws_s3_bucket.artifacts.arn}/manifests/*",
+          "${aws_s3_bucket.artifacts.arn}/etl-runs/*",
+          "${aws_s3_bucket.artifacts.arn}/database-backups/*",
+          "${aws_s3_bucket.artifacts.arn}/logs/*",
+          "${aws_s3_bucket.artifacts.arn}/raw/*",
+        ]
+      },
+      {
+        Sid      = "ListArtifactsBucket"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = [aws_s3_bucket.artifacts.arn]
+      },
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "ecs_worker_task_bedrock" {
+  name = "${local.name_prefix}-ecs-worker-task-bedrock"
+  role = aws_iam_role.ecs_worker_task.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = concat(
+      [
+        {
+          Sid    = "BedrockInvokeModels"
+          Effect = "Allow"
+          Action = [
+            "bedrock:InvokeModel",
+          ]
+          Resource = [
+            "arn:aws:bedrock:*::foundation-model/*",
+            "arn:aws:bedrock:${var.aws_region}:${data.aws_caller_identity.current.account_id}:inference-profile/*",
+          ]
+        }
+      ],
+      var.bedrock_guardrail_enabled ? [
+        {
+          Sid      = "BedrockApplyGuardrail"
+          Effect   = "Allow"
+          Action   = ["bedrock:ApplyGuardrail"]
+          Resource = [aws_bedrock_guardrail.pas[0].guardrail_arn]
+        }
+      ] : []
+    )
   })
 }
 
@@ -225,6 +371,7 @@ resource "aws_iam_role_policy" "github_actions" {
         Resource = [
           aws_iam_role.ecs_execution.arn,
           aws_iam_role.ecs_task.arn,
+          aws_iam_role.ecs_worker_task.arn,
           "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.name_prefix}-institution-task",
         ]
       },

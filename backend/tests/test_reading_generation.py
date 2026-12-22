@@ -16,7 +16,7 @@ def test_provider_receives_bounded_evidence_prompt_and_no_secret_output(monkeypa
     def create(**kwargs):
         calls['request'] = kwargs
         if provider == 'anthropic':
-            return SimpleNamespace(content=[SimpleNamespace(text='Evidence-supported answer [1].')])
+            return SimpleNamespace(content=[SimpleNamespace(type='text', text='Evidence-supported answer [1].')])
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content='Evidence-supported answer [1].'))])
     def client(**kwargs):
         calls['client'] = kwargs

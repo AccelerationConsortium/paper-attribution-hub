@@ -74,67 +74,39 @@ another domain; the method_core must read without them.
 
 
 def _resolve_client():
-    """Return (client, provider, model) following the nl_to_sql pattern.
-
-    Kimi first, Anthropic fallback; raise a clear RuntimeError if neither key
-    is configured. `client` is a lightweight callable wrapper: it takes a
-    messages list and returns the raw text content, hiding the SDK differences.
-    """
+    """Return (client, provider, model) routed through the Zero Trust AI Gateway."""
     from app.config import settings
+    from app.services.llm_gateway import invoke_llm, resolve_provider
 
-    provider = settings.llm_provider
-    if provider == "auto":
-        provider = (
-            "kimi"
-            if settings.kimi_api_key
-            else ("anthropic" if settings.anthropic_api_key else "none")
+    provider = resolve_provider()
+    if provider == "none":
+        raise RuntimeError(
+            "No LLM provider configured for TKU extraction. Enable PAS_BEDROCK_ENABLED=true "
+            "or set PAS_KIMI_API_KEY / PAS_ANTHROPIC_API_KEY."
         )
 
-    if provider == "kimi" and settings.kimi_api_key:
-        import openai
-
-        client = openai.OpenAI(
-            api_key=settings.kimi_api_key, base_url=settings.kimi_base_url
-        )
-        model = settings.kimi_model
-
-        def call(messages: list[dict]) -> str:
-            resp = client.chat.completions.create(
-                model=model,
-                messages=messages,
-                max_tokens=1500,
-                temperature=0.0,
-            )
-            return resp.choices[0].message.content or ""
-
-        return call, "kimi", model
-
-    if provider == "anthropic" and settings.anthropic_api_key:
-        import anthropic
-
-        client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
-        model = "claude-sonnet-4-6"
-
-        def call(messages: list[dict]) -> str:
-            system = "\n\n".join(
-                m["content"] for m in messages if m["role"] == "system"
-            )
-            chat = [m for m in messages if m["role"] != "system"]
-            resp = client.messages.create(
-                model=model,
-                max_tokens=1500,
-                temperature=0.0,
-                system=system,
-                messages=chat,
-            )
-            return resp.content[0].text
-
-        return call, "anthropic", model
-
-    raise RuntimeError(
-        "No LLM provider configured for TKU extraction. Set PAS_KIMI_API_KEY "
-        "in backend/.env (Kimi/MoonShot, OpenAI-compatible) or PAS_ANTHROPIC_API_KEY."
+    model = (
+        settings.bedrock_model_id
+        if provider == "bedrock"
+        else (settings.kimi_model if provider == "kimi" else "claude-sonnet-4-6")
     )
+
+    def call(messages: list[dict]) -> str:
+        system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+        user = "\n\n".join(m["content"] for m in messages if m["role"] != "system")
+        result = invoke_llm(
+            system_prompt=system,
+            user_prompt=user,
+            max_tokens=1500,
+            temperature=0.0,
+            actor_id="worker:tku_extractor",
+            route="tku_extractor",
+            preferred_provider=provider,
+            model_override=model,
+        )
+        return result.text if result is not None else ""
+
+    return call, provider, model
 
 
 def _build_user_message(session: Session, paper: Paper) -> str:

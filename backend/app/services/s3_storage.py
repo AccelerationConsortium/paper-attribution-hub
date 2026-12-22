@@ -226,21 +226,117 @@ def save_export_csv(name: str, csv_content: str) -> str | None:
     return put_csv("exports", name, csv_content)
 
 
+class ModelIntegrityError(RuntimeError):
+    """Raised when a model snapshot fails SHA-256 integrity verification."""
+
+
 def save_model_snapshot(
     model_type: str,
     version: str,
     file_content: bytes,
     filename: str,
 ) -> str | None:
-    """Save a model snapshot (classifier .joblib, embeddings .npy, metrics .json).
+    """Save a model snapshot (classifier .joblib, embeddings .npy, metrics .json)
+    along with a SHA-256 integrity sidecar file.
 
     Example key: ``model-snapshots/classifier/v20250101-120000/classifier.joblib``
     """
-    return put_file(
-        key_prefix=f"model-snapshots/{model_type}/{version}",
+    import hashlib
+
+    digest = hashlib.sha256(file_content).hexdigest()
+    prefix = f"model-snapshots/{model_type}/{version}"
+    uri = put_file(
+        key_prefix=prefix,
         filename=filename,
         content=file_content,
     )
+    if not uri:
+        return None
+    checksum_uri = put_file(
+        key_prefix=prefix,
+        filename=f"{filename}.sha256",
+        content=digest.encode("ascii"),
+        content_type="text/plain",
+    )
+    return uri if checksum_uri else None
+
+
+def load_model_snapshot_verified(
+    model_type: str,
+    version: str,
+    filename: str,
+    *,
+    expected_sha256: str | None = None,
+) -> bytes:
+    """Load a model snapshot and verify its SHA-256 integrity before returning bytes.
+
+    Fails closed (raises ``ModelIntegrityError`` and emits an ``AI_SECURITY_EVENT``)
+    if the artifact is missing, has no verifiable hash, or its hash does not match.
+    """
+    import hashlib
+    import hmac
+
+    from app.services.llm_gateway import emit_ai_security_event
+
+    prefix = f"model-snapshots/{model_type}/{version}"
+    key = f"{prefix}/{filename}"
+    sidecar_key = f"{prefix}/{filename}.sha256"
+
+    bucket = settings.s3_artifacts_bucket
+    client = _get_s3_client() if bucket else None
+
+    if bucket and client is None:
+        raise ModelIntegrityError("S3 client unavailable for model verification")
+    if bucket:
+        try:
+            body = client.get_object(Bucket=bucket, Key=key)["Body"].read()
+        except Exception as exc:
+            raise ModelIntegrityError(f"Unable to read model snapshot s3://{bucket}/{key}") from exc
+        target_hash = (expected_sha256 or "").strip().lower()
+        if not target_hash:
+            try:
+                target_hash = (
+                    client.get_object(Bucket=bucket, Key=sidecar_key)["Body"]
+                    .read()
+                    .decode("ascii")
+                    .strip()
+                    .lower()
+                )
+            except Exception as exc:
+                emit_ai_security_event(
+                    "model_integrity_failed",
+                    route="s3_model_load",
+                    reason=f"missing_sha256_sidecar:{key}",
+                )
+                raise ModelIntegrityError(f"Missing SHA-256 sidecar for {key}") from exc
+    else:
+        local_path = _LOCAL_ARTIFACTS_DIR / key
+        sidecar_path = _LOCAL_ARTIFACTS_DIR / sidecar_key
+        if not local_path.exists():
+            raise ModelIntegrityError(f"Model snapshot not found at {local_path}")
+        body = local_path.read_bytes()
+        target_hash = (expected_sha256 or "").strip().lower()
+        if not target_hash:
+            if not sidecar_path.exists():
+                emit_ai_security_event(
+                    "model_integrity_failed",
+                    route="local_model_load",
+                    reason=f"missing_sha256_sidecar:{key}",
+                )
+                raise ModelIntegrityError(f"Missing SHA-256 sidecar for {local_path}")
+            target_hash = sidecar_path.read_text(encoding="ascii").strip().lower()
+
+    actual_hash = hashlib.sha256(body).hexdigest().lower()
+    if not target_hash or not hmac.compare_digest(actual_hash, target_hash):
+        emit_ai_security_event(
+            "model_integrity_failed",
+            route="model_snapshot_load",
+            reason=f"sha256_mismatch:{key}",
+        )
+        raise ModelIntegrityError(
+            f"SHA-256 mismatch for {key}: expected {target_hash[:12]}..., got {actual_hash[:12]}..."
+        )
+    return body
 
 
 def save_pipeline_run(run_id: str, summary_data: dict[str, Any]) -> str | None:

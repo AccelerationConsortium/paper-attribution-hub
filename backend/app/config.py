@@ -144,9 +144,19 @@ class Settings(BaseSettings):
     kimi_api_key: str = ""
     kimi_model: str = "moonshot-v1-32k"
     kimi_base_url: str = "https://api.moonshot.ai/v1"
-    # Which LLM to use for answer generation: "kimi" | "anthropic" | "auto"
-    # "auto" = use kimi if key set, else anthropic, else retrieval-only
+    # Which LLM to use for answer generation: "bedrock" | "kimi" | "anthropic" | "auto"
+    # "auto" = use bedrock (when PAS_BEDROCK_ENABLED=true), else kimi, else anthropic, else retrieval-only
     llm_provider: str = "auto"
+
+    # Zero Trust AI Security (Amazon Bedrock + Guardrails + Token Budget)
+    bedrock_enabled: bool = False
+    bedrock_model_id: str = "anthropic.claude-3-5-haiku-20241022-v1:0"
+    bedrock_guardrail_id: str = ""
+    bedrock_guardrail_version: str = "DRAFT"
+    bedrock_guardrail_grounding_enabled: bool = False
+    ai_guardrail_fail_closed: bool = True
+    ai_budget_table: str = ""
+    ai_daily_token_budget_per_user: int = 100000
 
     # `NoDecode` disables pydantic-settings' automatic JSON decoding so the
     # validator below can accept either a JSON array or a comma-separated list.

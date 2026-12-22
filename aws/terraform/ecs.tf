@@ -47,6 +47,15 @@ resource "aws_ecs_task_definition" "backend" {
         { name = "PAS_CORS_ORIGINS", value = jsonencode(var.cors_origins) },
         { name = "PAS_S3_ARTIFACTS_BUCKET", value = aws_s3_bucket.artifacts.id },
         { name = "PAS_AWS_REGION", value = var.aws_region },
+        { name = "PAS_LLM_PROVIDER", value = var.llm_provider },
+        { name = "PAS_BEDROCK_ENABLED", value = tostring(var.llm_provider == "bedrock") },
+        { name = "PAS_AI_BUDGET_TABLE", value = aws_dynamodb_table.ai_budget.name },
+        { name = "PAS_BEDROCK_MODEL_ID", value = var.bedrock_model_id },
+        { name = "PAS_BEDROCK_GUARDRAIL_ID", value = var.bedrock_guardrail_enabled ? aws_bedrock_guardrail.pas[0].guardrail_id : "" },
+        { name = "PAS_BEDROCK_GUARDRAIL_VERSION", value = var.bedrock_guardrail_enabled ? aws_bedrock_guardrail_version.pas[0].version : "DRAFT" },
+        { name = "PAS_BEDROCK_GUARDRAIL_GROUNDING_ENABLED", value = tostring(var.bedrock_guardrail_grounding_enabled) },
+        { name = "PAS_AI_GUARDRAIL_FAIL_CLOSED", value = tostring(var.ai_guardrail_fail_closed) },
+        { name = "PAS_AI_DAILY_TOKEN_BUDGET_PER_USER", value = tostring(var.ai_daily_token_budget_per_user) },
         { name = "PAS_KIMI_MODEL", value = var.kimi_model },
         { name = "PAS_ZOTERO_GROUP_ID", value = var.zotero_group_id },
         { name = "PAS_ZOTERO_TIER1_COLLECTION", value = var.zotero_tier1_collection },
@@ -122,8 +131,8 @@ resource "aws_ecs_service" "backend" {
   }
 
   depends_on = [
-    aws_lb_listener.http,
-    aws_lb_listener.https,
+    aws_lb_listener_rule.http_origin_verify,
+    aws_lb_listener_rule.https_origin_verify,
     aws_db_instance.main,
   ]
 

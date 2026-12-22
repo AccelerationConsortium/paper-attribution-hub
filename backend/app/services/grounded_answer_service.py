@@ -44,9 +44,16 @@ def generate_grounded_answer(
     *,
     conversation: Iterable[Any] = (),
     page_context: str | None = None,
+    actor_id: str = "system",
+    route: str = "grounded_answer",
 ) -> tuple[str | None, str]:
-    """Generate only from numbered passages; return None when no provider is ready."""
-    from app.config import settings
+    """Generate only from numbered passages via the Zero Trust AI Gateway."""
+    from app.services.llm_gateway import (
+        AIGuardrailBlockedError,
+        AITokenBudgetExceededError,
+        invoke_llm,
+        resolve_provider,
+    )
 
     system_prompt = (
         "You are a research assistant specialised in self-driving laboratories, "
@@ -71,78 +78,50 @@ def generate_grounded_answer(
         "Provide a comprehensive, citation-grounded answer."
     )
 
-    def configured_key(value: str) -> str | None:
-        normalized = value.strip()
-        if not normalized or normalized.casefold() in {
-            "placeholder",
-            "replace-me",
-            "changeme",
-            "not-configured",
-        }:
-            return None
-        return normalized
+    if resolve_provider() == "none":
+        return None, "retrieval-only"
 
-    kimi_api_key = configured_key(settings.kimi_api_key)
-    anthropic_api_key = configured_key(settings.anthropic_api_key)
-    provider = settings.llm_provider
-    if provider == "auto":
-        provider = "kimi" if kimi_api_key else ("anthropic" if anthropic_api_key else "none")
+    try:
+        result = invoke_llm(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            max_tokens=1024,
+            temperature=0.3,
+            timeout=8.0,
+            actor_id=actor_id,
+            route=route,
+            grounding_source=context_blocks,
+            grounding_query=query,
+        )
+    except AIGuardrailBlockedError:
+        return None, "guardrail-blocked"
+    except AITokenBudgetExceededError:
+        return None, "budget-exceeded"
+    except Exception:
+        return None, "provider-error"
 
-    if provider == "kimi" and kimi_api_key:
-        try:
-            import openai
-
-            client = openai.OpenAI(
-                api_key=kimi_api_key,
-                base_url=settings.kimi_base_url,
-                timeout=8.0,
-                max_retries=0,
-            )
-            response = client.chat.completions.create(
-                model=settings.kimi_model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                max_tokens=1024,
-                temperature=0.3,
-            )
-            return response.choices[0].message.content, f"kimi/{settings.kimi_model}"
-        except Exception:
-            return None, "provider-error"
-
-    if provider == "anthropic" and anthropic_api_key:
-        try:
-            import anthropic
-
-            client = anthropic.Anthropic(
-                api_key=anthropic_api_key,
-                timeout=8.0,
-                max_retries=0,
-            )
-            response = client.messages.create(
-                model="claude-sonnet-4-6",
-                max_tokens=1024,
-                system=system_prompt,
-                messages=[{"role": "user", "content": user_prompt}],
-            )
-            return response.content[0].text, "claude-sonnet-4-6"
-        except Exception:
-            return None, "provider-error"
-
-    return None, "retrieval-only"
+    if result is None:
+        return None, "retrieval-only"
+    if result.provider == "kimi":
+        return result.text, f"kimi/{result.model}"
+    if result.provider == "bedrock":
+        return result.text, f"bedrock/{result.model}"
+    return result.text, result.model
 
 
 def generation_status():
     """Configuration readiness only; never claim provider health without a call."""
-    from app.config import settings
-    def ready(key):
-        return bool(key.strip() and key.strip().lower() not in {'placeholder', 'replace-me', 'changeme', 'not-configured'})
-    provider = settings.llm_provider
-    if provider == 'auto':
-        provider = 'kimi' if ready(settings.kimi_api_key) else 'anthropic' if ready(settings.anthropic_api_key) else 'none'
-    configured = (provider == 'kimi' and ready(settings.kimi_api_key)) or (provider == 'anthropic' and ready(settings.anthropic_api_key))
-    return {'mode': 'generation_configured' if configured else 'evidence_only',
-            'provider': provider if configured else None, 'health': 'not_checked',
-            'message': 'Answers use a model and cited passages; verify the evidence.' if configured else
-            'Source passages are available. Generated explanations need a model credential configured by an administrator.'}
+    from app.services.llm_gateway import resolve_provider
+
+    provider = resolve_provider()
+    configured = provider != "none"
+    return {
+        "mode": "generation_configured" if configured else "evidence_only",
+        "provider": provider if configured else None,
+        "health": "not_checked",
+        "message": (
+            "Answers use a model and cited passages; verify the evidence."
+            if configured
+            else "Source passages are available. Generated explanations need a model credential configured by an administrator."
+        ),
+    }

@@ -15,7 +15,7 @@ resource "aws_ecs_task_definition" "worker" {
   cpu                      = var.worker_cpu
   memory                   = var.worker_memory
   execution_role_arn       = aws_iam_role.ecs_execution.arn
-  task_role_arn            = aws_iam_role.ecs_task.arn
+  task_role_arn            = aws_iam_role.ecs_worker_task.arn
 
   ephemeral_storage {
     size_in_gib = var.worker_ephemeral_storage
@@ -32,6 +32,15 @@ resource "aws_ecs_task_definition" "worker" {
         { name = "PAS_DATABASE_URL", value = local.db_connection_url },
         { name = "PAS_S3_ARTIFACTS_BUCKET", value = aws_s3_bucket.artifacts.id },
         { name = "PAS_AWS_REGION", value = var.aws_region },
+        { name = "PAS_LLM_PROVIDER", value = var.llm_provider },
+        { name = "PAS_BEDROCK_ENABLED", value = tostring(var.llm_provider == "bedrock") },
+        { name = "PAS_AI_BUDGET_TABLE", value = aws_dynamodb_table.ai_budget.name },
+        { name = "PAS_BEDROCK_MODEL_ID", value = var.bedrock_model_id },
+        { name = "PAS_BEDROCK_GUARDRAIL_ID", value = var.bedrock_guardrail_enabled ? aws_bedrock_guardrail.pas[0].guardrail_id : "" },
+        { name = "PAS_BEDROCK_GUARDRAIL_VERSION", value = var.bedrock_guardrail_enabled ? aws_bedrock_guardrail_version.pas[0].version : "DRAFT" },
+        { name = "PAS_BEDROCK_GUARDRAIL_GROUNDING_ENABLED", value = tostring(var.bedrock_guardrail_grounding_enabled) },
+        { name = "PAS_AI_GUARDRAIL_FAIL_CLOSED", value = tostring(var.ai_guardrail_fail_closed) },
+        { name = "PAS_AI_DAILY_TOKEN_BUDGET_PER_USER", value = tostring(var.ai_daily_token_budget_per_user) },
         { name = "PAS_KIMI_MODEL", value = var.kimi_model },
         { name = "PAS_ACTIVE_LEARNING", value = var.sdl_stage1_only || !var.active_learning_enabled ? "0" : "1" },
         { name = "PAS_ACTIVE_RETRAIN_EVERY", value = tostring(var.active_retrain_every) },
@@ -115,7 +124,7 @@ resource "aws_iam_role_policy" "eventbridge_worker" {
         Action = "iam:PassRole"
         Resource = [
           aws_iam_role.ecs_execution.arn,
-          aws_iam_role.ecs_task.arn,
+          aws_iam_role.ecs_worker_task.arn,
         ]
       },
     ]

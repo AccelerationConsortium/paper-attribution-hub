@@ -473,7 +473,7 @@ def build_report(
         audit["report_entity"] = report_entity
 
     backend = (backend or os.environ.get("PAS_LLM_BACKEND") or "template").lower()
-    if backend not in {"template", "anthropic"}:
+    if backend not in {"template", "anthropic", "bedrock"}:
         backend = "template"
 
     out_sections: list[ReportSection] = []
@@ -499,9 +499,9 @@ def build_report(
         templated = renderer(metrics)
         _validate_prose(templated, {m.key for m in metrics})
 
-        if backend == "anthropic":
+        if backend in {"anthropic", "bedrock"}:
             try:
-                prose = _rewrite_with_anthropic(templated, metrics)
+                prose = _rewrite_with_llm(templated, metrics, provider=backend)
                 _validate_prose(prose, {m.key for m in metrics})
             except Exception:
                 # Never fail the report just because the LLM call failed.
@@ -543,33 +543,16 @@ def _format_period_label(filt: PaperFilter) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _rewrite_with_anthropic(templated: str, metrics: list[MetricTriple]) -> str:
-    """Pass the templated prose + metric table to Claude with a strict prompt
-    forbidding number invention. The LLM is allowed to rewrite sentence
-    structure but must preserve every [src:...] tag and may only state
-    numeric values that appear in the metric list.
+def _rewrite_with_llm(
+    templated: str,
+    metrics: list[MetricTriple],
+    *,
+    provider: str = "bedrock",
+) -> str:
+    """Rewrite templated prose via the Zero Trust AI Gateway (Bedrock or Anthropic)."""
+    from app.services.llm_gateway import invoke_llm
 
-    Loaded lazily — no hard dep on the `anthropic` package.
-    """
-    try:
-        import anthropic  # type: ignore
-    except ImportError as e:
-        raise RuntimeError(
-            "anthropic package not installed; falling back to template."
-        ) from e
-
-    api_key = os.environ.get("PAS_ANTHROPIC_API_KEY") or os.environ.get(
-        "ANTHROPIC_API_KEY"
-    )
-    if not api_key:
-        raise RuntimeError("PAS_ANTHROPIC_API_KEY is not set.")
-
-    model = os.environ.get("PAS_ANTHROPIC_MODEL", "claude-sonnet-4-6")
-    client = anthropic.Anthropic(api_key=api_key)
-
-    table = "\n".join(
-        f"  [{m.key}] {m.label} = {m.value}" for m in metrics
-    )
+    table = "\n".join(f"  [{m.key}] {m.label} = {m.value}" for m in metrics)
     system = (
         "You rewrite analytics reports for research leadership. STRICT RULES:\n"
         "1. Use only the numbers listed in METRICS. Never invent or extrapolate.\n"
@@ -583,19 +566,28 @@ def _rewrite_with_anthropic(templated: str, metrics: list[MetricTriple]) -> str:
         f"TEMPLATED:\n{templated}\n\n"
         "Rewrite the templated text following the rules above."
     )
-    response = client.messages.create(
-        model=model,
+    model_override = os.environ.get("PAS_ANTHROPIC_MODEL") if provider == "anthropic" else None
+    result = invoke_llm(
+        system_prompt=system,
+        user_prompt=user,
         max_tokens=512,
         temperature=0.0,
-        system=system,
-        messages=[{"role": "user", "content": user}],
+        actor_id="system:reporting",
+        route="analytics_report",
+        preferred_provider=provider,
+        model_override=model_override,
+        grounding_source=table,
+        grounding_query="Rewrite analytics report using only the provided METRICS.",
     )
-    chunks = []
-    for block in response.content:
-        if getattr(block, "type", None) == "text":
-            chunks.append(block.text)
-    rewritten = ("".join(chunks)).strip()
+    if result is None:
+        return templated
+    rewritten = result.text.strip()
     return rewritten or templated
+
+
+def _rewrite_with_anthropic(templated: str, metrics: list[MetricTriple]) -> str:
+    """Backward-compatible wrapper routing Anthropic rewrites through the gateway."""
+    return _rewrite_with_llm(templated, metrics, provider="anthropic")
 
 # ---------------------------------------------------------------------------
 # D21: report corpus evidence policy

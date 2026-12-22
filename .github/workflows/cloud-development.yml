@@ -19,3 +19,28 @@ jobs:
           node-version: '22'
       - name: Install, build and test the portable workspace
         run: bash scripts/cloud/setup.sh
+  terraform-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.11.4'
+      - run: bash -n aws/scripts/verify_zero_trust_security.sh
+      - run: terraform -chdir=aws/terraform init -backend=false -input=false -lockfile=readonly
+      - run: terraform -chdir=aws/terraform validate -no-color
+  backend-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PAS_DATABASE_URL: sqlite:////tmp/pas-ci.db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r backend/requirements-dev.txt
+      - run: ruff check backend
+      - run: pytest -q --timeout=60 --maxfail=5
+        working-directory: backend

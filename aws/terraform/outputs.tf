@@ -86,3 +86,28 @@ output "ssm_parameter_prefix" {
   description = "SSM parameter path prefix for API keys"
   value       = "/${local.name_prefix}"
 }
+
+output "waf_web_acl_arn" {
+  description = "CloudFront WAFv2 Web ACL ARN (null when waf_enabled = false)"
+  value       = var.waf_enabled ? aws_wafv2_web_acl.cloudfront[0].arn : null
+}
+
+output "bedrock_guardrail_id" {
+  description = "Amazon Bedrock Guardrail ID for AI input/output screening"
+  value       = var.bedrock_guardrail_enabled ? aws_bedrock_guardrail.pas[0].guardrail_id : null
+}
+
+output "bedrock_guardrail_version" {
+  description = "Immutable Amazon Bedrock Guardrail version"
+  value       = var.bedrock_guardrail_enabled ? aws_bedrock_guardrail_version.pas[0].version : null
+}
+
+output "security_alerts_topic_arn" {
+  description = "SNS topic ARN for CloudWatch AI and infrastructure security alarms"
+  value       = aws_sns_topic.security_alerts.arn
+}
+
+output "worker_task_role_arn" {
+  description = "Dedicated least-privilege IAM role ARN for scheduled ETL/model workers"
+  value       = aws_iam_role.ecs_worker_task.arn
+}

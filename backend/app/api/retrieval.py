@@ -5,7 +5,7 @@ import tempfile
 from typing import Any, Literal
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -370,11 +370,14 @@ def _llm_answer(
     *,
     conversation: list[ConversationTurn] | None = None,
     page_context: str | None = None,
+    actor_id: str = "public:retrieval",
 ) -> tuple[str | None, str]:
     """Generate a grounded answer via Kimi or Claude.  Returns (answer, model_name)."""
     return generate_grounded_answer(
         query,
         context_blocks,
+        actor_id=actor_id,
+        route="retrieve_answer",
         conversation=conversation or [],
         page_context=page_context,
     )
@@ -382,6 +385,7 @@ def _llm_answer(
 
 @router.post("/retrieve/answer", response_model=AnswerOut)
 def retrieve_answer(
+    request: Request,
     payload: AnswerRequest,
     session: Session = Depends(get_session),
 ) -> AnswerOut:
@@ -416,6 +420,15 @@ def retrieve_answer(
             page_context=payload.page_context,
         )
 
+    from app.services.reader_auth import current_reader
+
+    try:
+        actor_id = current_reader(request, session).id
+    except HTTPException as exc:
+        if exc.status_code != 401:
+            raise
+        actor_id = "public:retrieval"
+
     result = run_modular_rag(
         session,
         ModularRagRequest(
@@ -432,6 +445,7 @@ def retrieve_answer(
         answer_fn=lambda _query, context: _llm_answer(
             payload.query,
             context,
+            actor_id=actor_id,
             conversation=payload.conversation,
             page_context=payload.page_context,
         ),
