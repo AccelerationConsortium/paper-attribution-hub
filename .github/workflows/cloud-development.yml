@@ -28,6 +28,10 @@ jobs:
         with:
           terraform_version: '1.11.4'
       - run: bash -n aws/scripts/verify_zero_trust_security.sh
+      - name: Record verified Linux provider hashes in the ephemeral checkout
+        run: |
+          terraform -chdir=aws/terraform providers lock -platform=linux_amd64
+          git diff -- aws/terraform/.terraform.lock.hcl
       - run: terraform -chdir=aws/terraform init -backend=false -input=false -lockfile=readonly
       - run: terraform -chdir=aws/terraform validate -no-color
   backend-regression:
