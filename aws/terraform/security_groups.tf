@@ -1,10 +1,15 @@
 # ---------------------------------------------------------------------------
-# Security Groups — layered approach
-#   ALB-SG:  allows 443 + 80 from internet
-#   ECS-SG:  allows 8000 from ALB-SG only
-#   RDS-SG:  allows 5432 from ECS-SG only
-#   VPCE-SG: allows HTTPS from ECS-SG (for VPC endpoints)
+# Security Groups — Zero Trust layered approach
+#   ALB-SG:  allows 443 or 80 from CloudFront origin-facing prefix list ONLY
+#   ECS-SG:  allows 8000 from ALB-SG only; egress restricted to 443, 5432, 53
+#   WK-SG:   no ingress; egress restricted to 443, 5432, 53
+#   RDS-SG:  allows 5432 from ECS-SG and Worker-SG only
+#   VPCE-SG: allows 443 from ECS-SG and Worker-SG only
 # ---------------------------------------------------------------------------
+
+data "aws_ec2_managed_prefix_list" "cloudfront" {
+  name = "com.amazonaws.global.cloudfront.origin-facing"
+}
 
 # --- ALB ---
 resource "aws_security_group" "alb" {
@@ -13,27 +18,19 @@ resource "aws_security_group" "alb" {
   vpc_id      = aws_vpc.main.id
 
   ingress {
-    description = "HTTPS from internet"
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  ingress {
-    description = "HTTP from internet (redirect to HTTPS)"
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    description     = "CloudFront origin only"
+    from_port       = var.api_domain != "" ? 443 : 80
+    to_port         = var.api_domain != "" ? 443 : 80
+    protocol        = "tcp"
+    prefix_list_ids = [data.aws_ec2_managed_prefix_list.cloudfront.id]
   }
 
   egress {
-    description = "All outbound"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
+    description = "Forward to backend container port inside VPC"
+    from_port   = 8000
+    to_port     = 8000
+    protocol    = "tcp"
+    cidr_blocks = [aws_vpc.main.cidr_block]
   }
 
   tags = merge(local.common_tags, { Name = "${local.name_prefix}-alb-sg" })
@@ -54,11 +51,35 @@ resource "aws_security_group" "ecs" {
   }
 
   egress {
-    description = "All outbound (NAT for internet, VPC endpoints for AWS APIs)"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
+    description = "HTTPS outbound (AWS APIs, Bedrock, VPC endpoints, external scholarly APIs)"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    description = "PostgreSQL to RDS inside VPC"
+    from_port   = 5432
+    to_port     = 5432
+    protocol    = "tcp"
+    cidr_blocks = [aws_vpc.main.cidr_block]
+  }
+
+  egress {
+    description = "DNS UDP inside VPC"
+    from_port   = 53
+    to_port     = 53
+    protocol    = "udp"
+    cidr_blocks = [aws_vpc.main.cidr_block]
+  }
+
+  egress {
+    description = "DNS TCP inside VPC"
+    from_port   = 53
+    to_port     = 53
+    protocol    = "tcp"
+    cidr_blocks = [aws_vpc.main.cidr_block]
   }
 
   tags = merge(local.common_tags, { Name = "${local.name_prefix}-ecs-sg" })
@@ -71,11 +92,35 @@ resource "aws_security_group" "worker" {
   vpc_id      = aws_vpc.main.id
 
   egress {
-    description = "Database, AWS APIs, and optional discovery APIs"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
+    description = "HTTPS outbound (AWS APIs, Bedrock, Zotero/OpenAlex/Crossref)"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    description = "PostgreSQL to RDS inside VPC"
+    from_port   = 5432
+    to_port     = 5432
+    protocol    = "tcp"
+    cidr_blocks = [aws_vpc.main.cidr_block]
+  }
+
+  egress {
+    description = "DNS UDP inside VPC"
+    from_port   = 53
+    to_port     = 53
+    protocol    = "udp"
+    cidr_blocks = [aws_vpc.main.cidr_block]
+  }
+
+  egress {
+    description = "DNS TCP inside VPC"
+    from_port   = 53
+    to_port     = 53
+    protocol    = "tcp"
+    cidr_blocks = [aws_vpc.main.cidr_block]
   }
 
   tags = merge(local.common_tags, { Name = "${local.name_prefix}-worker-sg" })

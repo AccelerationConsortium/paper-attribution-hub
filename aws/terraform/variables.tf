@@ -290,3 +290,67 @@ variable "github_oidc_subject" {
   type        = string
   default     = ""
 }
+
+# ---------------------------------------------------------------------------
+# Zero Trust & AI Security (Phase 1-2, cost-optimized recommended profile)
+# ---------------------------------------------------------------------------
+
+variable "waf_enabled" {
+  description = "Attach AWS WAFv2 to CloudFront with AI endpoint rate limiting"
+  type        = bool
+  default     = true
+}
+
+variable "waf_ai_rate_limit" {
+  description = "Max requests per 5 minutes per IP to AI/LLM endpoints"
+  type        = number
+  default     = 100
+}
+
+variable "waf_api_rate_limit" {
+  description = "Max requests per 5 minutes per IP to general /api/* endpoints"
+  type        = number
+  default     = 1000
+}
+
+variable "bedrock_guardrail_enabled" {
+  description = "Provision Amazon Bedrock Guardrail for prompt-injection and PII/secret screening"
+  type        = bool
+  default     = true
+}
+
+variable "bedrock_guardrail_grounding_enabled" {
+  description = "Enable contextual grounding checks on Bedrock Guardrail (extra per-unit cost)"
+  type        = bool
+  default     = false
+}
+
+variable "bedrock_model_id" {
+  description = "Default Amazon Bedrock model ID used when IAM-authenticated Bedrock is active"
+  type        = string
+  default     = "anthropic.claude-3-5-haiku-20241022-v1:0"
+}
+
+variable "llm_provider" {
+  description = "LLM routing preference: auto | bedrock | kimi | anthropic"
+  type        = string
+  default     = "auto"
+}
+
+variable "ai_guardrail_fail_closed" {
+  description = "Fail closed when configured Bedrock Guardrail cannot be evaluated"
+  type        = bool
+  default     = true
+}
+
+variable "ai_daily_token_budget_per_user" {
+  description = "Soft/hard daily token budget per reader identity to prevent wallet exhaustion"
+  type        = number
+  default     = 100000
+}
+
+variable "security_alarm_email" {
+  description = "Optional email address subscribed to the SNS security-alerts topic"
+  type        = string
+  default     = ""
+}

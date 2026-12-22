@@ -170,6 +170,7 @@ def _run_turn(session: Session, session_id: str, payload: ChatTurnIn, user: Read
         user_message, assistant_message = run_reading_turn(
             session,
             session_id=session_id,
+            actor_id=user.id,
             query=payload.query,
             scope_override=payload.scope.model_dump() if payload.scope else None,
         )

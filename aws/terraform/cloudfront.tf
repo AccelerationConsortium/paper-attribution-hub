@@ -72,6 +72,7 @@ resource "aws_cloudfront_distribution" "frontend" {
   is_ipv6_enabled     = true
   price_class         = "PriceClass_100" # US, Canada, Europe — lower cost
   comment             = "${local.name_prefix} frontend"
+  web_acl_id          = var.waf_enabled ? aws_wafv2_web_acl.cloudfront[0].arn : null
 
   # Only set aliases if a domain is configured
   aliases = var.frontend_domain != "" ? [var.frontend_domain] : []
@@ -85,6 +86,11 @@ resource "aws_cloudfront_distribution" "frontend" {
   origin {
     domain_name = var.api_domain != "" ? var.api_domain : aws_lb.main.dns_name
     origin_id   = "ALB-${aws_lb.main.name}"
+
+    custom_header {
+      name  = "X-Origin-Verify"
+      value = random_password.origin_verify.result
+    }
 
     custom_origin_config {
       http_port              = 80

@@ -93,7 +93,7 @@ def valid_references(answer, count):
 
 
 
-def run_reading_turn(db, *, session_id, query, scope_override=None):
+def run_reading_turn(db, *, session_id, query, actor_id, scope_override=None):
     from app.services.chat_service import ensure_safe_query
     ensure_safe_query(query)
     chat = get_chat_session(db, session_id)
@@ -110,7 +110,7 @@ def run_reading_turn(db, *, session_id, query, scope_override=None):
     else:
         sources = search_paper_text(db, contextualized_retrieval_query(query, prior), papers)
         context = '\n\n'.join(f'[{i}] {source["paper_title"]}\n{source["text"]}' for i, source in enumerate(sources, 1))
-        answer, model = generate_grounded_answer(query, context, conversation=prior,
+        answer, model = generate_grounded_answer(query, context, conversation=prior, actor_id=actor_id, route="chat",
                                                 page_context=scope.get('page_context')) if sources else (None, 'retrieval-only')
         generation_result = model
         rejected_citations = bool(answer and not valid_references(answer, len(sources)))

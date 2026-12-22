@@ -1115,6 +1115,7 @@ def _refresh_production_cache_after_commit(
         if _sha256_file(temporary) != run.candidate_model_sha256:
             raise RuntimeError("production cache hash verification failed")
         os.replace(temporary, production_path)
+        Path(f"{production_path}.sha256").write_text(run.candidate_model_sha256)
         run.cache_sync_status = "SYNCED"
         session.commit()
     except Exception as exc:

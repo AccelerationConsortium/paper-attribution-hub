@@ -23,6 +23,7 @@ exactly like the rules-only pipeline.
 
 from __future__ import annotations
 
+import hashlib
 import os
 from io import BytesIO
 from dataclasses import dataclass
@@ -351,6 +352,7 @@ def save_model(clf: LearnedClassifier, path: Path | None = None) -> Path:
         # lightgbm Booster has its own serializer; embed the string.
         payload["model_string"] = clf.model.model_to_string()
     joblib.dump(payload, target)
+    Path(f"{target}.sha256").write_text(hashlib.sha256(target.read_bytes()).hexdigest())
     return target
 
 
@@ -386,7 +388,15 @@ def load_model(path: Path | None = None) -> LearnedClassifier | None:
         return None
     import joblib
 
-    return _classifier_from_payload(joblib.load(target))
+    from app.services.llm_gateway import emit_ai_security_event
+    from app.services.s3_storage import ModelIntegrityError
+
+    body = target.read_bytes()
+    checksum = Path(f"{target}.sha256")
+    if not checksum.is_file() or checksum.read_bytes().strip() != hashlib.sha256(body).hexdigest().encode():
+        emit_ai_security_event("model_integrity_failed", route="local_classifier", reason="missing_or_invalid_checksum")
+        raise ModelIntegrityError("Missing or invalid classifier checksum")
+    return _classifier_from_payload(joblib.load(BytesIO(body)))
 
 
 class AuthoritativeModelError(RuntimeError):
@@ -400,7 +410,6 @@ def load_authoritative_model(session) -> tuple[LearnedClassifier, str]:
     cache. Callers that need legacy behavior must do so only when no database
     production run has been declared.
     """
-    import hashlib
     import joblib
 
     from app.models import ModelTrainingRun, ModelTrainingState
@@ -417,6 +426,9 @@ def load_authoritative_model(session) -> tuple[LearnedClassifier, str]:
         raise AuthoritativeModelError("declared production artifact is incomplete")
     artifact_hash = hashlib.sha256(run.model_artifact).hexdigest()
     if artifact_hash != run.candidate_model_sha256:
+        from app.services.llm_gateway import emit_ai_security_event
+
+        emit_ai_security_event("model_integrity_failed", route="database_classifier", reason="sha256_mismatch")
         raise AuthoritativeModelError("declared production artifact hash mismatch")
     model = _classifier_from_payload(joblib.load(BytesIO(run.model_artifact)))
     if model is None:

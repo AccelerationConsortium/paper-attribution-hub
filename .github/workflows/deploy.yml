@@ -19,10 +19,50 @@ permissions:
   contents: read
 
 jobs:
+  verify-security-config:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS credentials via OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION || 'ca-central-1' }}
+
+      - name: Read current ECS task definition
+        env:
+          ECS_CLUSTER: ${{ secrets.ECS_CLUSTER_NAME }}
+          ECS_SERVICE: ${{ secrets.ECS_SERVICE_NAME }}
+        run: |
+          TASK_DEFINITION_ARN="$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --query 'services[0].taskDefinition' \
+            --output text)"
+          aws ecs describe-task-definition \
+            --task-definition "$TASK_DEFINITION_ARN" \
+            --query taskDefinition \
+            > /tmp/current-task-def.json
+
+      - name: Require provisioned AI security controls before rollout
+        run: |
+          jq -e '
+            .containerDefinitions[] | select(.name == "backend")
+            | .environment | map({key:.name,value:.value}) | from_entries
+            | (.PAS_BEDROCK_GUARDRAIL_ID | length > 0)
+              and ((.PAS_BEDROCK_GUARDRAIL_VERSION // "") | test("^[1-9][0-9]*$"))
+              and .PAS_AI_GUARDRAIL_FAIL_CLOSED == "true"
+              and (.PAS_AI_BUDGET_TABLE | length > 0)
+              and ((.PAS_AI_DAILY_TOKEN_BUDGET_PER_USER | tonumber) > 0)
+          ' /tmp/current-task-def.json >/dev/null || {
+            echo "::error::Apply and verify the PAS security Terraform plan before deploying this image."
+            exit 1
+          }
+
   # =============================================
   # Backend: Build Docker image → push to ECR
   # =============================================
   build-and-push-backend:
+    needs: verify-security-config
     runs-on: ubuntu-latest
     outputs:
       image_tag: ${{ github.sha }}
@@ -113,6 +153,7 @@ jobs:
 
   # The institution service keeps its metadata-only image and task role.
   build-and-push-institution:
+    needs: verify-security-config
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -12,8 +12,9 @@ frontend_domain = "" # <-- SET THIS (e.g., app.example.com)
 api_domain      = "" # <-- SET THIS (e.g., api.example.com)
 
 # GitHub (for OIDC CI/CD — set your GitHub org/username)
-github_org  = "SissiFeng"
-github_repo = "paper-attribution-hub"
+github_org          = "AccelerationConsortium"
+github_oidc_subject = "repo:AccelerationConsortium@107280802/paper-attribution-hub@1247076403:ref:refs/heads/main"
+github_repo         = "paper-attribution-hub"
 
 # Production database sizing
 db_instance_class        = "db.t3.medium"
@@ -32,10 +33,8 @@ pipeline_fulltext        = false
 # Log retention
 log_retention_days = 30
 
-# CORS origins — add your frontend domain after deployment
+# CORS origins — production only (never include localhost in prod)
 cors_origins = [
-  "http://localhost:5173",
-  "http://localhost:3000",
   # "https://app.example.com",
 ]
 

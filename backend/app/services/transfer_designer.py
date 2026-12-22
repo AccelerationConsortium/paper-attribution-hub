@@ -332,51 +332,29 @@ def _template_markdown(target: dict, matches: list[dict]) -> str:
 
 
 def _resolve_llm_client():
-    """Return a callable(messages)->str following nl_to_sql / tku_extractor, or
-    None if no provider is configured."""
-    from app.config import settings
+    """Return a callable(messages)->str routed through the Zero Trust AI Gateway,
+    or None if no provider is configured."""
+    from app.services.llm_gateway import invoke_llm, resolve_provider
 
-    provider = settings.llm_provider
-    if provider == "auto":
-        provider = (
-            "kimi"
-            if settings.kimi_api_key
-            else ("anthropic" if settings.anthropic_api_key else "none")
+    provider = resolve_provider()
+    if provider == "none":
+        return None
+
+    def call(messages: list[dict]) -> str:
+        system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+        user = "\n\n".join(m["content"] for m in messages if m["role"] != "system")
+        result = invoke_llm(
+            system_prompt=system,
+            user_prompt=user,
+            max_tokens=2000,
+            temperature=0.0,
+            actor_id="system:transfer_designer",
+            route="transfer_designer",
+            preferred_provider=provider,
         )
-    if provider == "kimi" and settings.kimi_api_key:
-        import openai
+        return result.text if result is not None else ""
 
-        client = openai.OpenAI(
-            api_key=settings.kimi_api_key, base_url=settings.kimi_base_url
-        )
-        model = settings.kimi_model
-
-        def call(messages: list[dict]) -> str:
-            resp = client.chat.completions.create(
-                model=model, messages=messages, max_tokens=2000, temperature=0.0
-            )
-            return resp.choices[0].message.content or ""
-
-        return call
-    if provider == "anthropic" and settings.anthropic_api_key:
-        import anthropic
-
-        client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
-
-        def call(messages: list[dict]) -> str:
-            system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
-            chat = [m for m in messages if m["role"] != "system"]
-            resp = client.messages.create(
-                model="claude-sonnet-4-6",
-                max_tokens=2000,
-                temperature=0.0,
-                system=system,
-                messages=chat,
-            )
-            return resp.content[0].text
-
-        return call
-    return None
+    return call
 
 
 _LLM_SYSTEM = """You rewrite cross-domain experiment-design proposals for self-driving \

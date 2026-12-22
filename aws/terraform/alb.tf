@@ -41,16 +41,25 @@ resource "aws_lb_target_group" "backend" {
   tags = local.common_tags
 }
 
+# Shared secret injected by CloudFront and verified by ALB listeners so direct
+# origin requests bypassing CloudFront/WAF are rejected with 403.
+resource "random_password" "origin_verify" {
+  length  = 32
+  special = false
+}
+
 # --- HTTP listener ---
 
 resource "aws_lb_listener" "http" {
+  # Wait for the edge to send the verification header before enforcing it.
+  depends_on = [aws_cloudfront_distribution.frontend]
+
   load_balancer_arn = aws_lb.main.arn
   port              = 80
   protocol          = "HTTP"
 
   default_action {
-    type             = var.api_domain != "" ? "redirect" : "forward"
-    target_group_arn = var.api_domain == "" ? aws_lb_target_group.backend.arn : null
+    type = var.api_domain != "" ? "redirect" : "fixed-response"
 
     dynamic "redirect" {
       for_each = var.api_domain != "" ? [1] : []
@@ -60,12 +69,42 @@ resource "aws_lb_listener" "http" {
         status_code = "HTTP_301"
       }
     }
+
+    dynamic "fixed_response" {
+      for_each = var.api_domain == "" ? [1] : []
+      content {
+        content_type = "application/json"
+        message_body = "{\"detail\":\"Direct origin access is forbidden\"}"
+        status_code  = "403"
+      }
+    }
+  }
+}
+
+resource "aws_lb_listener_rule" "http_origin_verify" {
+  count        = var.api_domain == "" ? 1 : 0
+  listener_arn = aws_lb_listener.http.arn
+  priority     = 10
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.backend.arn
+  }
+
+  condition {
+    http_header {
+      http_header_name = "X-Origin-Verify"
+      values           = [random_password.origin_verify.result]
+    }
   }
 }
 
 # --- HTTPS listener ---
 
 resource "aws_lb_listener" "https" {
+  # Wait for the edge to send the verification header before enforcing it.
+  depends_on = [aws_cloudfront_distribution.frontend]
+
   count = var.api_domain != "" ? 1 : 0
 
   load_balancer_arn = aws_lb.main.arn
@@ -75,7 +114,30 @@ resource "aws_lb_listener" "https" {
   certificate_arn   = aws_acm_certificate.api[0].arn
 
   default_action {
+    type = "fixed-response"
+
+    fixed_response {
+      content_type = "application/json"
+      message_body = "{\"detail\":\"Direct origin access is forbidden\"}"
+      status_code  = "403"
+    }
+  }
+}
+
+resource "aws_lb_listener_rule" "https_origin_verify" {
+  count        = var.api_domain != "" ? 1 : 0
+  listener_arn = aws_lb_listener.https[0].arn
+  priority     = 10
+
+  action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.backend.arn
+  }
+
+  condition {
+    http_header {
+      http_header_name = "X-Origin-Verify"
+      values           = [random_password.origin_verify.result]
+    }
   }
 }
